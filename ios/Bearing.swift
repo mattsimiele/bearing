@@ -1,0 +1,523 @@
+import SwiftUI
+import LocalAuthentication
+import UserNotifications
+
+private let areas = ["Admin","The Curd Nerd","The Wedge","Personal","Work","Unsorted","Both businesses"]
+private let periods = ["No repeat","Daily","Weekdays","Weekly","Every 2 weeks","Monthly","Quarterly","Yearly"]
+private let cal = Calendar(identifier: .gregorian)
+private func stamp(_ date: Date = Date()) -> String {
+    let d = cal.dateComponents([.year,.month,.day], from: date)
+    return String(format: "%04d-%02d-%02d",d.year!,d.month!,d.day!)
+}
+private func parseDay(_ value: String?) -> Date {
+    let parts = (value ?? "").split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return Date() }
+    return cal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)) ?? Date()
+}
+struct Item: Codable {
+    var name: String
+    var area = 5
+    var list = "Day"
+    var date: String?
+    var due, done, anchor, id, nextId: String?
+    var modified, first: Bool?
+    var `repeat`, ref: Int?
+    func successor() -> Item? {
+        guard let frequency = self.repeat, (1...7).contains(frequency) else { return nil }
+        let start = parseDay(date)
+        let base = max(start, parseDay(stamp()))
+        var next = start
+        if frequency < 5 {
+            let step = frequency == 4 ? 14 : frequency == 3 ? 7 : 1
+            if step == 1 { next = base }
+            repeat { next = cal.date(byAdding: .day, value: step, to: next)! }
+            while next <= base || (frequency == 2 && [1,7].contains(cal.component(.weekday,from: next)))
+        } else {
+            let step = [1,3,12][frequency-5]
+            var offset = 0
+            repeat {
+                offset += step
+                let first = cal.date(from:cal.dateComponents([.year,.month],from:start))!
+                let month = cal.date(byAdding:.month,value:offset,to:first)!
+                let last = cal.range(of:.day,in:.month,for:month)!.count
+                let target = min(last,cal.component(.day,from:parseDay(anchor ?? date)))
+                next = cal.date(byAdding:.day,value:target-1,to:month)!
+            } while stamp(next) <= stamp(base)
+        }
+        var result = self
+        result.id = UUID().uuidString
+        result.anchor = anchor ?? date
+        result.nextId = nil
+        result.modified = false
+        result.done = nil
+        result.date = stamp(next)
+        if let due, !due.isEmpty {
+            let days = cal.dateComponents([.day],from:start,to:parseDay(due)).day ?? 0
+            result.due = stamp(cal.date(byAdding:.day,value:days,to:next)!)
+        }
+        return result
+    }
+}
+struct Habit: Codable { var name: String; var log: [String:Bool] = [:]; var archived: Bool? }
+struct Session: Codable { var i: Int; var start: Double; var end: Double? }
+struct Finding: Codable {
+    var title, series, body, type, date, why, location, url: String
+    var star: Bool?
+    enum CodingKeys: String, CodingKey { case title,series,body,type,date,why,location="where",url,star }
+}
+struct Planner: Codable {
+    var tasks = [Item]()
+    var habits = ["Clear inbox","Plan tomorrow","10 min walk"].map { Habit(name:$0) }
+    var library = [Finding]()
+    var sessions = [Session]()
+    var notes = [String:String]()
+}
+struct Reply: Decodable { var rev: Int?; var data: Planner?; var conflict: Bool? }
+struct Change: Encodable { let expected: Int; let payload: Planner }
+struct Credentials: Decodable { let access_token, refresh_token: String; let expires_in: Int }
+enum SyncIssue: Error { case invalid, stale }
+
+@MainActor final class Store: ObservableObject {
+    @Published var planner = Planner()
+    @Published var ready = false
+    @Published var busy = false
+    @Published var message = ""
+    @Published var locked = false
+    private var project = ""
+    private var key = ""
+    private var auth: Credentials?
+    private var expires = Date.distantPast
+    private var revision = 0
+    private let file = URL.documentsDirectory.appending(path:"bearing.json")
+    var local: Bool { project.isEmpty }
+
+    private func post<T: Decodable>(_ path:String, _ bytes:Data, as type:T.Type) async throws -> T {
+        guard let url = URL(string:project + path) else { throw SyncIssue.invalid }
+        var request = URLRequest(url:url, cachePolicy:.reloadIgnoringLocalCacheData)
+        request.httpMethod = "POST"
+        request.httpBody = bytes
+        request.setValue(key,forHTTPHeaderField:"apikey")
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        if path.hasPrefix("/rest"), let auth {
+            request.setValue("Bearer " + auth.access_token,forHTTPHeaderField:"Authorization")
+        }
+        let (response,info) = try await URLSession.shared.data(for:request)
+        guard (info as? HTTPURLResponse)?.statusCode == 200 else { throw SyncIssue.invalid }
+        return try JSONDecoder().decode(T.self,from:response)
+    }
+    private func token(_ body:[String:String], kind:String) async throws {
+        auth = try await post("/auth/v1/token?grant_type="+kind,JSONEncoder().encode(body),as:Credentials.self)
+        expires = Date().addingTimeInterval(Double(auth!.expires_in)-60)
+    }
+    private func sync(_ update:Planner? = nil) async throws -> Reply {
+        if local {
+            if let update {
+                try JSONEncoder().encode(update).write(to:file,options:[.atomic,.completeFileProtection])
+                return Reply(rev:revision+1)
+            }
+            let current = FileManager.default.fileExists(atPath:file.path) ? try JSONDecoder().decode(Planner.self,from:Data(contentsOf:file)) : Planner()
+            return Reply(rev:0,data:current)
+        }
+        if let auth, Date() >= expires { try await token(["refresh_token":auth.refresh_token],kind:"refresh_token") }
+        var body = Data("{}".utf8)
+        if let update { body = try JSONEncoder().encode(Change(expected:revision,payload:update)) }
+        let response = try await post("/rest/v1/rpc/bearing_sync",body,as:Reply.self)
+        if response.conflict == true { throw SyncIssue.stale }
+        guard response.rev != nil else { throw SyncIssue.invalid }
+        return response
+    }
+    func start(project:String,key:String,email:String,password:String) async {
+        guard !busy else { return }
+        busy=true
+        defer { busy=false }
+        do {
+            guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock Bearing") else { return }
+            self.project=project
+            self.key=key
+            if !local {
+                guard project.range(of:"^https://[a-z0-9-]+[.]supabase[.]co$", options:.regularExpression) != nil, key.hasPrefix("sb_publishable_") else { throw SyncIssue.invalid }
+                try await token(["email":email,"password":password],kind:"password")
+            }
+            let response=try await sync()
+            revision=response.rev ?? 0
+            planner=response.data ?? Planner()
+            ready=true
+            locked=false
+        } catch { message="Check device authentication, settings and account access." }
+    }
+    func refresh() async {
+        guard ready,!busy,!locked,!local else { return }
+        busy=true
+        defer { busy=false }
+        do {
+            let result=try await sync()
+            if let value=result.data { planner=value;revision=result.rev ?? revision }
+        } catch { message="Could not sync. Check connection or sign in again." }
+    }
+    func commit(_ value:Planner) async -> Bool {
+        guard ready,!busy,!locked else { return false }
+        busy=true
+        defer { busy=false }
+        do {
+            let result=try await sync(value)
+            revision=result.rev ?? revision
+            planner=value
+            return true
+        } catch SyncIssue.stale { message="Changed on another device. Refresh before retrying." }
+        catch { message="Save unconfirmed. Refresh before retrying." }
+        return false
+    }
+    func change(_ fn:(inout Planner)->Void){
+        guard !busy else {return}
+        var copy=planner
+        fn(&copy)
+        Task { _ = await commit(copy) }
+    }
+    func toggle(_ index:Int){
+        var copy=planner
+        var item=copy.tasks[index]
+        if item.done != nil {
+            if let id=item.nextId,let j=copy.tasks.firstIndex(where:{$0.id==id}) {
+                if copy.tasks[j].done != nil || copy.tasks[j].modified == true { message="Review the later occurrence first.";return }
+                copy.tasks.remove(at:j)
+            }
+            item.nextId=nil;item.done=nil
+        } else {
+            if let next=item.successor(){ item.nextId=next.id;copy.tasks.append(next) }
+            item.done=stamp()
+        }
+        copy.tasks[index]=item
+        Task { _ = await commit(copy) }
+    }
+    func signOut(){
+        ready=false;auth=nil;planner=Planner();revision=0
+    }
+}
+
+@main struct BearingApp: App {
+    @StateObject private var store=Store()
+    @Environment(\.scenePhase) private var phase
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if store.locked {
+                    Button("Unlock Bearing",systemImage:"lock") {
+                        Task {
+                            if (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock Bearing")) == true {
+                                store.locked=false
+                                await store.refresh()
+                            }
+                        }
+                    }
+                } else if store.ready { Home() }
+                else { Login() }
+            }
+            .environmentObject(store)
+            .preferredColorScheme(.dark)
+            .tint(Color(red:0.58,green:0.78,blue:1))
+            .privacySensitive()
+            .onChange(of:phase){_,next in
+                if next == .background && store.ready { store.locked=true }
+            }
+            .alert("Bearing",isPresented:Binding(get:{!store.message.isEmpty},set:{if !$0 {store.message=""}})) { Button("OK"){} } message:{Text(store.message)}
+        }
+    }
+}
+struct Login: View {
+    @EnvironmentObject var store:Store
+    @AppStorage("project") var url="https://tsrgymgvpnbmtedmezkc.supabase.co"
+    @AppStorage("publishable") var api="sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"
+    @AppStorage("email") var email=""
+    @State private var password=""
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Sync with the web") {
+                    TextField("Email",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                    SecureField("Password",text:$password)
+                    DisclosureGroup("Supabase settings") {
+                        TextField("Project URL",text:$url).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Publishable key",text:$api).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    Button("Sign in"){ Task { await store.start(project:url,key:api,email:email,password:password);password="" } }.disabled(url.isEmpty || password.isEmpty)
+                }
+                Section {
+                    Button("Open on this iPhone only"){ Task { await store.start(project:"",key:"",email:"",password:"") } }
+                    Text("Local data stays separate from cloud data. Export before deleting the app.").font(.footnote)
+                }
+            }.disabled(store.busy).navigationTitle("Bearing")
+        }
+    }
+}
+struct EditID: Identifiable { let id:Int }
+struct Home: View {
+    @EnvironmentObject var store:Store
+    @State private var adding=false
+    @State private var editing: EditID?
+    @State private var addFinding=false
+    @State private var reminders=false
+    @State private var filter=0
+    @State private var list="Today"
+    @State private var search=""
+    @State private var habit=""
+    @State private var exportURL:URL?
+    var items:[Int] {
+        store.planner.tasks.indices.filter { i in
+            let t=store.planner.tasks[i]
+            let match=filter==0 || t.area==filter || t.area==6
+            if !match {return false}
+            if list=="Today" {return t.done==stamp() || (t.done==nil && ["Day","Waiting"].contains(t.list) && (t.date ?? "")<=stamp())}
+            if list=="Upcoming" {return t.done==nil && ["Day","Waiting"].contains(t.list) && (t.date ?? "")>stamp()}
+            return t.list==list && t.done==nil
+        }
+    }
+    var body: some View {
+        TabView {
+            NavigationStack {
+                List {
+                    Picker("Business",selection:$filter){
+                        Text("All").tag(0);Text(areas[1]).tag(1);Text(areas[2]).tag(2)
+                    }.pickerStyle(.segmented)
+                    Picker("Show",selection:$list){
+                        ForEach(["Today","Inbox","Upcoming","Waiting","Later"],id:\.self){Text($0)}
+                    }
+                    if list=="Today" {
+                        let left=items.filter{store.planner.tasks[$0].done == nil}.count
+                        Section("Daily briefing") {
+                            Text("\(left) left today · \(items.count-left) completed")
+                            Text("Unfinished work carries over tomorrow.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if items.isEmpty { Text("All clear").foregroundStyle(.secondary) }
+                    ForEach(["First up","Tasks","Completed"],id:\.self){ section in
+                        let ids=items.filter{i in
+                            let t=store.planner.tasks[i]
+                            let priority=t.first==true || (!(t.due ?? "").isEmpty && (t.due ?? "")<=stamp())
+                            return section==(t.done != nil ? "Completed" : priority ? "First up":"Tasks")
+                        }
+                        if !ids.isEmpty {
+                            Section(section){
+                                ForEach(ids,id:\.self){i in
+                                    let task=store.planner.tasks[i]
+                                    Button {store.toggle(i)} label:{
+                                        HStack {
+                                            Image(systemName:task.done==nil ? "square":"checkmark.square.fill")
+                                            VStack(alignment:.leading){
+                                                Text(task.name).foregroundStyle(.primary).strikethrough(task.done != nil)
+                                                Text((areas.indices.contains(task.area) ? areas[task.area] : "Other")+" · "+(task.date ?? task.list)).foregroundStyle(.secondary).font(.caption)
+                                            }
+                                        }
+                                    }.swipeActions {
+                                        Button("Edit") { editing=EditID(id:i) }.tint(.blue)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }.navigationTitle("Bearing").refreshable{await store.refresh()}
+                .toolbar {
+                    ToolbarItem(placement:.topBarLeading){Button("Briefings",systemImage:"bell"){ reminders=true }}
+                    ToolbarItem(placement:.topBarTrailing){Button("Add",systemImage:"plus.circle.fill"){adding=true}}
+                }
+            }.tabItem{Label("Tasks",systemImage:"checklist")}
+            routines.tabItem{Label("Habits",systemImage:"calendar")}
+            radar.tabItem{Label("Radar",systemImage:"magnifyingglass")}
+            settings.tabItem{Label("Account",systemImage:"person.crop.circle")}
+        }
+        .disabled(store.busy)
+        .sheet(isPresented:$adding){ Capture() }
+        .sheet(item:$editing){ value in Capture(index:value.id,existing:store.planner.tasks[value.id]) }
+        .sheet(isPresented:$addFinding){ NewFinding() }
+        .sheet(isPresented:$reminders){ Reminders() }
+    }
+    var routines:some View {
+        NavigationStack {
+            List {
+                Section("Business timers"){
+                    ForEach(0..<2,id:\.self){i in
+                        let running=store.planner.sessions.first{$0.i==i && $0.end==nil}
+                        HStack{
+                            Text(areas[i+1]);Spacer()
+                            if let running { Text(Date(timeIntervalSince1970:running.start/1000),style:.timer).monospacedDigit() }
+                            Button(running==nil ? "Start":"Stop"){
+                                store.change { p in
+                                    let now=(Date().timeIntervalSince1970*1000).rounded()
+                                    for j in p.sessions.indices where p.sessions[j].end==nil {p.sessions[j].end=now}
+                                    if running==nil {p.sessions.append(Session(i:i,start:now))}
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Today"){
+                    ForEach(store.planner.habits.indices,id:\.self){i in
+                        let h=store.planner.habits[i]
+                        if h.archived != true {
+                            Button(h.name,systemImage:h.log[stamp()]==true ? "checkmark.circle.fill":"circle"){
+                                store.change{$0.habits[i].log[stamp()]=h.log[stamp()] != true}
+                            }
+                        }
+                    }
+                    HStack {
+                        TextField("New habit",text:$habit)
+                        Button("Add"){let value=habit;store.change{$0.habits.append(Habit(name:value))};habit=""}.disabled(habit.trimmingCharacters(in:.whitespaces).isEmpty)
+                    }
+                }
+            }.navigationTitle("Habits").refreshable{await store.refresh()}
+        }
+    }
+    var radar:some View {
+        NavigationStack {
+            List {
+                ForEach(store.planner.library.indices.reversed(),id:\.self){i in
+                    let x=store.planner.library[i]
+                    if search.isEmpty || [x.title,x.body,x.series,x.location,x.why,x.type,x.date,x.url].joined(separator:" ").localizedCaseInsensitiveContains(search){
+                        DisclosureGroup(x.title){
+                            Text(x.series+" · "+x.date).font(.caption)
+                            Text(x.body).textSelection(.enabled)
+                            Text(x.why);Text(x.location)
+                            if let link=URL(string:x.url),link.scheme=="https" {Link("Open source",destination:link)}
+                            Button(x.star==true ? "Unsave":"Save"){store.change{$0.library[i].star=x.star != true}}
+                        }
+                    }
+                }
+                if store.planner.library.isEmpty {Text("Use + to save a research finding.")}
+            }.searchable(text:$search).navigationTitle("Research").toolbar{Button("Save finding",systemImage:"plus"){addFinding=true}}.refreshable{await store.refresh()}
+        }
+    }
+    var settings:some View {
+        NavigationStack {
+            List {
+                Text(store.local ? "On this iPhone only":"Connected to Supabase")
+                Button("Prepare unencrypted export"){
+                    do {
+                        let url=FileManager.default.temporaryDirectory.appendingPathComponent("Bearing-"+UUID().uuidString+".json")
+                        try JSONEncoder().encode(store.planner).write(to:url,options:.completeFileProtection)
+                        exportURL=url
+                    } catch {store.message="Export failed."}
+                }
+                if let url=exportURL { ShareLink(item:url) }
+                Button("Sign out",role:.destructive){store.signOut()}
+            }.navigationTitle("Account")
+        }
+    }
+}
+struct Capture: View {
+    @EnvironmentObject var store:Store
+    @Environment(\.dismiss) var dismiss
+    @State var title=""
+    @State var area=5
+    @State var frequency=0
+    @State var first=false
+    @State var list="Day"
+    @State var date=Date()
+    let index:Int?
+    init(index:Int?=nil,existing:Item?=nil){
+        self.index=index
+        if let existing {
+            _title=State(initialValue:existing.name)
+            _area=State(initialValue:existing.area)
+            _list=State(initialValue:existing.list)
+            _date=State(initialValue:parseDay(existing.date))
+            _frequency=State(initialValue:existing.repeat ?? 0)
+            _first=State(initialValue:existing.first ?? false)
+        }
+    }
+    var body:some View {
+        NavigationStack {
+            Form{
+                TextField("What needs doing?",text:$title)
+                Picker("Area",selection:$area){ForEach(areas.indices,id:\.self){Text(areas[$0]).tag($0)}}
+                Picker("List",selection:$list){ForEach(["Day","Inbox","Waiting","Later"],id:\.self){Text($0)}}
+                DatePicker("Date",selection:$date,displayedComponents:.date)
+                Picker("Repeat",selection:$frequency){ForEach(periods.indices,id:\.self){Text(periods[$0]).tag($0)}}
+                Toggle("First up",isOn:$first)
+                Button("Save task"){
+                    var p=store.planner
+                    var item=Item(name:title,area:area,list:list,date:stamp(date))
+                    if let index {
+                        item=p.tasks[index]
+                        if item.date != stamp(date) || item.repeat != frequency { item.anchor=stamp(date) }
+                        item.name=title;item.area=area;item.list=list;item.date=stamp(date);item.modified=true
+                    }
+                    item.first=first;item.repeat=frequency
+                    if let index {p.tasks[index]=item} else {p.tasks.append(item)}
+                    Task{if await store.commit(p){dismiss()}}
+                }.disabled(title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.busy)
+            }.navigationTitle(index==nil ? "New task":"Edit task").toolbar{Button("Cancel"){dismiss()}}
+        }
+    }
+}
+struct Reminders: View {
+    @AppStorage("morning") private var morning = 480
+    @AppStorage("evening") private var evening = 1200
+    @State private var status = ""
+    @Environment(\.dismiss) private var dismiss
+    let ids = ["daily.am", "daily.pm"]
+    func time(_ minutes: Binding<Int>) -> Binding<Date> {
+        Binding(get: {
+            let m = minutes.wrappedValue
+            return Calendar.current.date(bySettingHour: m/60, minute: m%60, second: 0, of: Date()) ?? Date()
+        }, set: { d in
+            minutes.wrappedValue = Calendar.current.component(.hour, from: d)*60 + Calendar.current.component(.minute, from: d)
+        })
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Morning", selection: time($morning), displayedComponents: .hourAndMinute)
+                DatePicker("Evening", selection: time($evening), displayedComponents: .hourAndMinute)
+                Text("Open Bearing to read your briefing. Task details stay off your lock screen.")
+                Button("Schedule daily reminders") {
+                    Task {
+                        let center = UNUserNotificationCenter.current()
+                        do {
+                            guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                                status = "Enable notifications in Settings."; return
+                            }
+                            for (i, m) in [morning, evening].enumerated() {
+                                let text = UNMutableNotificationContent()
+                                text.title = i == 0 ? "Morning briefing" : "Evening review"
+                                text.body = "Open Bearing to review your list."
+                                text.sound = .default
+                                let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: m/60, minute: m%60), repeats: true)
+                                try await center.add(UNNotificationRequest(identifier: ids[i], content: text, trigger: trigger))
+                            }
+                            status = "Both reminders scheduled."
+                        } catch { status = error.localizedDescription }
+                    }
+                }
+                Button("Turn off reminders", role: .destructive) {
+                    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+                    status = "Reminders turned off."
+                }
+                Text(status)
+            }.navigationTitle("Briefings").toolbar { Button("Done") { dismiss() } }
+        }
+    }
+}
+
+
+struct NewFinding: View {
+    @EnvironmentObject var store:Store
+    @Environment(\.dismiss) var dismiss
+    @State var title=""
+    @State var series="PNT Weekly Radar"
+    @State var notes=""
+    @State var link=""
+    var body:some View {
+        NavigationStack {
+            Form {
+                TextField("Collection",text:$series)
+                TextField("Title",text:$title)
+                TextField("Source URL (https)",text:$link).textInputAutocapitalization(.never).keyboardType(.URL)
+                TextField("Notes",text:$notes,axis:.vertical)
+                Button("Save finding"){
+                    var p=store.planner
+                    p.library.append(Finding(title:title,series:series,body:notes,type:"Notes",date:stamp(),why:"",location:"",url:link))
+                    Task{ if await store.commit(p){dismiss()} }
+                }.disabled(title.isEmpty || notes.isEmpty || (!link.isEmpty && !link.hasPrefix("https://")) || store.busy)
+            }.navigationTitle("New finding").toolbar{Button("Cancel"){dismiss()}}
+        }
+    }
+}
