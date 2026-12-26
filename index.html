@@ -86,7 +86,7 @@ body .grid,body[data-look] .grid{display:block}.hero h1{font-size:32px}.hero inp
 @media(max-width:960px){body[data-look] .grid.boardMode{display:block}body[data-look] header{background:none}dialog:not(:has(form)) button{margin-top:10px}}
 </style>
 <style>[hidden]{display:none!important}body:has(#gate){padding:0;display:grid;place-items:center;min-height:100dvh}#signin{width:min(90vw,400px);display:grid;padding:28px;gap:14px}#signin input{background:var(--field);padding:14px}#loginError{color:#ffba8f}#localBadge{margin:10px}</style>
-<div id=gate><form id=signin><h1>Bearing</h1><small id=hint>Sign in to your private planner.</small><input id=email type=email required autocomplete=username placeholder="Email"><input type=password required autocomplete=current-password id=password placeholder="Password"><input type=password id=again hidden placeholder="Confirm passphrase"><button class=primary>Sign in</button><small id=loginError role=alert></small></form></div>
+<div id=gate><form id=signin><h1>Bearing</h1><small id=hint>Sign in to your private planner.</small><input id=email type=email required autocomplete=username placeholder="Email"><input type=password required autocomplete=current-password id=password placeholder="Password"><input type=password id=again hidden placeholder="Confirm passphrase"><button class=primary>Sign in</button><button type=button id=recovery hidden>Set or reset password</button><small id=loginError role=alert></small></form></div>
 <div id=shell hidden><header><div class=brand><svg width="30" height="30" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" stroke="#94c7ff" stroke-width="2.4"/><path d="M6 26L13 13L26 6L19 19Z" stroke="none" fill="#ffb458"/><circle cx="16" cy="16" r="2.6" fill="#101822" stroke="none"/></svg><b>Bearing</b></div><nav id=tabs></nav><div id=shops></div></header>
 <nav id=phone></nav>
 <div id=appearance><select id=look aria-label="Dashboard style" onchange="setLook(this.value);history.replaceState(null,'',location.pathname)"><option value=bearing>Bearing</option><option value=ink>Graphite</option><option value=paper>Editorial</option><option value=blue>Blueprint</option><option value=original>Original</option></select><div id=sync role=status>Connecting…</div></div><main id="app"></main><footer><button onclick="backup()">Export my data</button> <button onclick="$('restore').click()">Import backup</button><input id=restore hidden type=file accept=".json" onchange="importBackup(this)"><button id=lock onclick="signOut()">Lock</button><small id=localBadge></small></footer></div>
@@ -540,4 +540,95 @@ if(!project){
  $('hint').textContent='Encrypted on this browser only. Save regular exports. Clearing browser data or losing your passphrase loses access.'
 }
 
+if(project && location.protocol==='https:'){
+// Supabase PKCE. A new tab can finish the request in the same browser profile.
+const recoveryKey='bearing.password.'+project.url
+const returnURL=location.origin+location.pathname
+const errorBox=$('loginError')
+function cleanAddress(){ history.replaceState(null,'',location.pathname) }
+function base64url(buf){return bytes(new Uint8Array(buf)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')}
+async function requestLink(){
+ const email=$('email')
+ if(!email.reportValidity())return
+ const button=$('recovery')
+ button.disabled=true
+ errorBox.textContent=''
+ try{
+  const verifier=base64url(crypto.getRandomValues(new Uint8Array(48)))
+  const challenge=base64url(await crypto.subtle.digest('SHA-256',enc.encode(verifier)))
+  localStorage.setItem(recoveryKey,JSON.stringify({verifier,at:Date.now()}))
+  await post('/auth/v1/recover?redirect_to='+encodeURIComponent(returnURL),{email:email.value.trim(),code_challenge:challenge,code_challenge_method:'s256'})
+  $('hint').textContent='If your account exists, open the newest email link in this browser on this device. You can close this tab.'
+ }catch{
+  errorBox.textContent='Could not request a link. Allow browser storage and wait a minute before retrying.'
+ }finally{button.disabled=false}
+}
+function returnToLogin(){
+ location.replace(returnURL)
+}
+async function showPasswordForm(token){
+ // The RPC only accepts the verified owner. Never accept an arbitrary account.
+ await post('/rest/v1/rpc/bearing_sync',{},token)
+ const form=$('signin')
+ $('hint').textContent='Choose a new password for Bearing on the web and iPhone.'
+ $('email').hidden=true
+ $('email').required=false
+ $('email').disabled=true
+ const password=$('password'),confirm=$('again'),button=form.querySelector('button')
+ for(const field of [password,confirm]){
+  field.value=''
+  field.autocomplete='new-password'
+  field.minLength=12
+  field.required=true
+  field.hidden=false
+ }
+ password.placeholder='New password (12+ characters)'
+ confirm.placeholder='Confirm new password'
+ button.textContent='Save password'
+ button.disabled=false
+ $('recovery').hidden=true
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  if(password.value!==confirm.value){errorBox.textContent='Passwords must match.';return}
+  button.disabled=true
+  try{
+   const result=await fetch(project.url+'/auth/v1/user',{method:'PUT',headers:{apikey:project.key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({password:password.value}),cache:'no-store',redirect:'error'})
+   if(!result.ok)throw Error()
+   form.reset()
+   form.innerHTML='<h1>Bearing</h1><p>Password saved. Sign in with your new password.</p><button class=primary type=button>Back to sign in</button>'
+   form.querySelector('button').onclick=returnToLogin
+  }catch{
+   errorBox.textContent='Could not save. Try a different password or request a new link.'
+   button.disabled=false
+  }
+ }
+}
+async function finishLink(params,fragment){
+ cleanAddress()
+ const button=$('signin').querySelector('button')
+ button.disabled=true
+ $('recovery').disabled=true
+ try{
+  if(params.has('error')||fragment.has('error'))throw Error()
+  if(params.has('code')){
+   const pending=JSON.parse(localStorage.getItem(recoveryKey))
+   if(!pending||Date.now()-pending.at>3600000)throw Error()
+   const result=await post('/auth/v1/token?grant_type=pkce',{auth_code:params.get('code'),code_verifier:pending.verifier})
+   localStorage.removeItem(recoveryKey)
+   await showPasswordForm(result.access_token)
+  }else if(['invite','recovery'].includes(fragment.get('type'))&&fragment.has('access_token')){
+   await showPasswordForm(fragment.get('access_token'))
+  }else throw Error()
+ }catch{
+  button.disabled=false
+  $('recovery').disabled=false
+  errorBox.textContent='Link expired or opened in another browser. Request a new link here, then open it in the same browser.'
+ }
+}
+const params=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1))
+$('recovery').hidden=false
+$('recovery').onclick=requestLink
+if(params.has('code')||params.has('error')||fragment.has('access_token')||fragment.has('error'))finishLink(params,fragment)
+
+}
 </script></html>
