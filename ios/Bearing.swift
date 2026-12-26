@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LocalAuthentication
 import UserNotifications
 
@@ -195,6 +196,7 @@ enum SyncIssue: Error { case invalid, stale }
 }
 
 @main struct BearingApp: App {
+    @UIApplicationDelegateAdaptor(NotificationDelegate.self) private var notificationDelegate
     @StateObject private var store=Store()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
@@ -448,12 +450,31 @@ struct Capture: View {
         }
     }
 }
+final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
+    }
+}
+
 struct Reminders: View {
     @AppStorage("morning") private var morning = 480
     @AppStorage("evening") private var evening = 1200
     @State private var status = ""
+    @State private var scheduled = [String: Date]()
+    @State private var blocked = false
+    @State private var working = false
     @Environment(\.dismiss) private var dismiss
-    let ids = ["daily.am", "daily.pm"]
+    @Environment(\.scenePhase) private var phase
+    private let ids = ["daily.am", "daily.pm"]
+    private let testID = "bearing.test"
+    private let center = UNUserNotificationCenter.current()
+
     func time(_ minutes: Binding<Int>) -> Binding<Date> {
         Binding(get: {
             let m = minutes.wrappedValue
@@ -462,41 +483,93 @@ struct Reminders: View {
             minutes.wrappedValue = Calendar.current.component(.hour, from: d)*60 + Calendar.current.component(.minute, from: d)
         })
     }
+
+    private func checkSchedule() async {
+        let settings = await center.notificationSettings()
+        blocked = settings.authorizationStatus == .denied
+        let requests = await center.pendingNotificationRequests()
+        var next = [String:Date]()
+        for request in requests where ids.contains(request.identifier) {
+            if let trigger = request.trigger as? UNCalendarNotificationTrigger {
+                next[request.identifier] = trigger.nextTriggerDate()
+            }
+        }
+        scheduled = next
+    }
+
+    private func schedule(test: Bool) async {
+        working = true
+        status = ""
+        defer { working = false }
+        do {
+            if try await center.requestAuthorization(options: [.alert,.sound]) {
+                if test {
+                    let message = UNMutableNotificationContent()
+                    message.title = "Bearing"
+                    message.body = "Your test notification arrived."
+                    message.sound = .default
+                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval:10, repeats:false)
+                    try await center.add(UNNotificationRequest(identifier:testID, content:message, trigger:trigger))
+                    status = "Test scheduled in 10 seconds. Focus or Scheduled Summary can delay alerts."
+                } else {
+                    for (i,m) in [morning,evening].enumerated() {
+                        let message = UNMutableNotificationContent()
+                        message.title = i == 0 ? "Morning briefing" : "Evening review"
+                        message.body = i == 0 ? "Open Bearing to see your priorities." : "Review what’s done and what carries over."
+                        message.sound = .default
+                        let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour:m/60, minute:m%60), repeats:true)
+                        try await center.add(UNNotificationRequest(identifier:ids[i], content:message, trigger:trigger))
+                    }
+                    status = "Check your next reminders below."
+                }
+            }
+        } catch { status = error.localizedDescription }
+        await checkSchedule()
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Morning", selection: time($morning), displayedComponents: .hourAndMinute)
-                DatePicker("Evening", selection: time($evening), displayedComponents: .hourAndMinute)
-                Text("Open Bearing to read your briefing. Task details stay off your lock screen.")
-                Button("Schedule daily reminders") {
-                    Task {
-                        let center = UNUserNotificationCenter.current()
-                        do {
-                            guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                                status = "Enable notifications in Settings."; return
-                            }
-                            for (i, m) in [morning, evening].enumerated() {
-                                let text = UNMutableNotificationContent()
-                                text.title = i == 0 ? "Morning briefing" : "Evening review"
-                                text.body = "Open Bearing to review your list."
-                                text.sound = .default
-                                let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: m/60, minute: m%60), repeats: true)
-                                try await center.add(UNNotificationRequest(identifier: ids[i], content: text, trigger: trigger))
-                            }
-                            status = "Both reminders scheduled."
-                        } catch { status = error.localizedDescription }
+                Section("Daily reminders") {
+                    DatePicker("Morning",selection:time($morning),displayedComponents:.hourAndMinute)
+                    DatePicker("Evening",selection:time($evening),displayedComponents:.hourAndMinute)
+                    Button("Save daily reminders") { Task { await schedule(test:false) } }
+                        .disabled(working || blocked || morning == evening)
+                    if morning == evening { Text("Choose two different times.") }
+                    Text("Times follow your iPhone’s local time. Task details stay off your lock screen.").font(.footnote)
+                }
+                Section("Notifications") {
+                    if blocked {
+                        Text("Notifications are off for Bearing.")
+                        Button("Open Settings") {
+                            if let url = URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    } else {
+                        Button("Send test in 10 seconds") { Task { await schedule(test:true) } }
+                            .disabled(working)
                     }
+                    if !status.isEmpty { Text(status).font(.footnote) }
                 }
-                Button("Turn off reminders", role: .destructive) {
-                    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
-                    status = "Reminders turned off."
+                Section("Next scheduled alerts") {
+                    ForEach(ids, id:\.self) { id in
+                        LabeledContent(id == ids[0] ? "Morning" : "Evening") {
+                            if let next = scheduled[id] {
+                                Text(next.formatted(date:.abbreviated,time:.shortened))
+                            } else { Text("Off") }
+                        }
+                    }
+                    Button("Turn off reminders",role:.destructive) {
+                        center.removePendingNotificationRequests(withIdentifiers:ids+[testID])
+                        scheduled.removeAll()
+                        status = "Reminders turned off."
+                    }.disabled(working)
                 }
-                Text(status)
             }.navigationTitle("Briefings").toolbar { Button("Done") { dismiss() } }
+             .task { await checkSchedule() }
+             .onChange(of:phase) { _,value in if value == .active { Task { await checkSchedule() } } }
         }
     }
 }
-
 
 struct NewFinding: View {
     @EnvironmentObject var store:Store
