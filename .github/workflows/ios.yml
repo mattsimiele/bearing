@@ -8,14 +8,14 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check Xcode
         run: xcodebuild -version
-      - name: Compile iPhone app
+      - name: Check Release archive and simulator
         working-directory: ios
         run: ./check.sh

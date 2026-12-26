@@ -2,5 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ./test-model.sh
-xcodebuild -project Bearing.xcodeproj -scheme Bearing -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+plutil -lint PrivacyInfo.xcprivacy
+archive="$(mktemp -d)/Bearing.xcarchive"
+xcodebuild -project Bearing.xcodeproj -scheme Bearing -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+app="$archive/Products/Applications/Bearing.app"
+test -f "$app/Bearing"
+test -f "$app/Assets.car"
+plutil -lint "$app/PrivacyInfo.xcprivacy"
+bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+test "$bundle" = net.simiele.bearing
+sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
+echo "Checked unsigned Release archive for $bundle on $sdk"
 xcodebuild -project Bearing.xcodeproj -scheme Bearing -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
