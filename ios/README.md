@@ -13,3 +13,9 @@ On a Mac with Xcode installed and selected, run `./check.sh` here. It runs model
 
 ## Test notifications
 After unlocking Bearing, tap the bell on Tasks, then Send test in 10 seconds. Allow notifications. You can leave Bearing open or lock the phone. Check Focus and Scheduled Summary if you do not see the alert. Set your morning and evening times, tap Save daily reminders, and confirm that both dates appear under Next scheduled alerts. These are local alerts, independent of the website and APNs. No task details are included. Turn them off in Briefings before removing your account on a shared phone.
+
+## Planning and calendar access
+
+Install this version before editing timed tasks. An older app may drop time fields when it saves. Use Day or Waiting and enable Schedule a time. Start times follow the device’s local clock. A missed time stays on its original date as the task rolls forward. Repeat times carry to the next task on completion. Use the bell to opt into start alerts. Refresh on the phone after web edits to update the next 56 pending alerts.
+
+To see a Google calendar in Today, enable your Google account in iPhone Settings → Apps → Calendar → Calendar Accounts. Tap Show a Google or Apple calendar and grant calendar access, then choose one calendar. Bearing reads events locally for today. It does not save them in the planner. Swipe left on a scheduled task and tap Google Calendar to share its title and interval with Google for review. Saving the draft creates a separate event. Later changes do not sync.

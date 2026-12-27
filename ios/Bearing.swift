@@ -319,9 +319,21 @@ struct Home: View {
             if list=="Upcoming" {return t.done==nil && ["Day","Waiting"].contains(t.list) && (t.date ?? "")>stamp()}
             return t.list==list && t.done==nil
         }.sorted {
-            let a=store.planner.tasks[$0], b=store.planner.tasks[$1]
-            let d=list=="Today" ? stamp() : ""
-            return (d.isEmpty ? (a.date ?? "") : d, a.date ?? "" < stamp() ? "~" : a.time ?? "~") < (d.isEmpty ? (b.date ?? "") : d, b.date ?? "" < stamp() ? "~" : b.time ?? "~")
+            sortKey(store.planner.tasks[$0]) < sortKey(store.planner.tasks[$1])
+        }
+    }
+    private func sortKey(_ task:Item)->String {
+        let day=task.date ?? ""
+        let time=day<stamp() ? "~" : (task.time ?? "~")
+        return (list=="Today" ? "" : day)+time
+    }
+    @Environment(\.openURL) private var openURL
+    private func calendarActions(_ task:Item,i:Int)->some View {
+        Group {
+            Button("Edit") { editing=EditID(id:i) }.tint(.blue)
+            if task.done==nil, (task.date ?? "")>=stamp(), let url=task.google {
+                Button("Google Calendar"){openURL(url)}.tint(.indigo)
+            }
         }
     }
     var body: some View {
@@ -358,15 +370,15 @@ struct Home: View {
                                             Image(systemName:task.done==nil ? "square":"checkmark.square.fill")
                                             VStack(alignment:.leading){
                                                 Text(task.name).foregroundStyle(.primary).strikethrough(task.done != nil)
+                                                if let due=task.due,!due.isEmpty {Text("Due "+due).font(.caption).foregroundStyle(.orange)}
                                                 if let start=task.startTime {
                                                     Text(start.formatted(date:.omitted,time:.shortened)+" · \(task.length) min"+((task.date ?? "")<stamp() && task.done==nil ? " · Missed time":"")).font(.caption)
                                                 }
                                                 Text((areas.indices.contains(task.area) ? areas[task.area] : "Other")+" · "+(task.date ?? task.list)).foregroundStyle(.secondary).font(.caption)
                                             }
                                         }
-                                    }.swipeActions {
-                                        if let url=task.google { Link("Google Calendar",destination:url) }
-                                        Button("Edit") { editing=EditID(id:i) }.tint(.blue)
+                                    }.swipeActions(allowsFullSwipe:false) {
+                                        calendarActions(task,i:i)
                                     }
                                 }
                             }
@@ -469,6 +481,8 @@ struct Capture: View {
     @State var first=false
     @State var list="Day"
     @State var date=Date()
+    @State var hasDeadline=false
+    @State var deadline=Date()
     @State var timed=false
     @State var clock=Date()
     @State var length=30
@@ -480,6 +494,8 @@ struct Capture: View {
             _area=State(initialValue:existing.area)
             _list=State(initialValue:existing.list)
             _date=State(initialValue:parseDay(existing.date))
+            _hasDeadline=State(initialValue:!(existing.due ?? "").isEmpty)
+            _deadline=State(initialValue:parseDay(existing.due))
             _timed=State(initialValue:existing.time != nil)
             _clock=State(initialValue:existing.startTime ?? Date())
             _length=State(initialValue:existing.length)
@@ -504,6 +520,8 @@ struct Capture: View {
                         Text("After saving, swipe left on the task to draft a Google Calendar event. Later edits won’t sync.").font(.footnote)
                     }
                 }
+                Toggle("Fixed deadline",isOn:$hasDeadline)
+                if hasDeadline {DatePicker("Due",selection:$deadline,displayedComponents:.date)}
                 Picker("Repeat",selection:$frequency){ForEach(periods.indices,id:\.self){Text(periods[$0]).tag($0)}}
                 Toggle("First up",isOn:$first)
                 Button("Save task"){
@@ -515,6 +533,7 @@ struct Capture: View {
                         item.name=title;item.area=area;item.list=list;item.date=stamp(date);item.modified=true
                     }
                     item.first=first;item.repeat=frequency
+                    item.due=hasDeadline ? stamp(deadline) : nil
                     let useTime=timed && (list=="Day" || list=="Waiting")
                     item.time=useTime ? String(format:"%02d:%02d",cal.component(.hour,from:clock),cal.component(.minute,from:clock)) : nil
                     item.minutes=useTime ? length : nil

@@ -9,6 +9,7 @@ app="$archive/Products/Applications/Bearing.app"
 test -f "$app/Bearing"
 test -f "$app/Assets.car"
 plutil -lint "$app/PrivacyInfo.xcprivacy"
+plutil -extract NSCalendarsFullAccessUsageDescription raw "$app/Info.plist"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 test "$bundle" = net.simiele.bearing
 sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
