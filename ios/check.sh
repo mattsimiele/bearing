@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+./test-cloud.sh
 ./test-model.sh
 ./test-session.sh
 plutil -lint PrivacyInfo.xcprivacy

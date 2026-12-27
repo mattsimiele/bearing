@@ -18,7 +18,7 @@ precondition(roundTrip.tasks[0].area==6 && roundTrip.library[0].location=="p. 2"
 precondition(roundTrip.habits[0].log["2099-01-31"]==true && roundTrip.sessions[0].end==nil)
 print("Planner data, recurring tasks and deadline checks passed.")
 SWIFT
-if [[ "$(uname -s)" == Darwin ]]; then
+if [[ "$(uname -s)" == Darwin ]] && command -v node >/dev/null; then
   printf 'import CryptoKit\nimport CommonCrypto\nimport Security\n' >> "$tmp/main.swift"
   sed -n '/^private func sealBackup/,$p' Bearing.swift >> "$tmp/main.swift"
   cat >> "$tmp/main.swift" <<'SWIFT'
@@ -27,7 +27,7 @@ print(sample.base64EncodedString())
 SWIFT
 fi
 swiftc "$tmp/main.swift" -o "$tmp/run"
-if [[ "$(uname -s)" == Darwin ]]; then
+if [[ "$(uname -s)" == Darwin ]] && command -v node >/dev/null; then
   "$tmp/run" | tail -1 | node -e '
     const c=require("node:crypto"), b=Buffer.from(require("node:fs").readFileSync(0,"utf8").trim(),"base64")
     const assert=require("node:assert/strict")
