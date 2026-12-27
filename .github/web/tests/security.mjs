@@ -19,7 +19,7 @@ for(const mode of ['challenge','cancel','enroll']){
   win.HTMLDialogElement.prototype.close=function(){this.dispatchEvent(new win.Event('close'))}
   win.fetch=async(url,opts)=>{
    const path=new URL(url).pathname
-   calls.push(path)
+   calls.push(path+new URL(url).search)
    const auth=opts.headers.Authorization
    const session={expires_in:3600,access_token:'first',refresh_token:'mock',user:{factors:mode==='enroll'?[]:[factor]}}
    if(path.endsWith('/token'))return Response.json(session)
@@ -50,10 +50,14 @@ for(const mode of ['challenge','cancel','enroll']){
   assert(!q('#gate'));assert(q('#mfa').disabled)
   assert.equal(w.eval('session.access'),'second')
   assert(!JSON.stringify(w.localStorage).includes('second'))
+  const other=[...w.document.querySelectorAll('footer button')].find(b=>b.textContent==='Sign out other sessions')
+  other.click();await wait()
+  assert(calls.includes('/auth/v1/logout?scope=others'))
+  assert.equal(w.eval('session.access'),'second')
   w.eval('lastInput=Date.now()-901000;idleCheck()');await wait()
   assert(w.document.body.hidden);assert.equal(w.eval('session'),null)
  }
- assert(calls.includes('/auth/v1/logout'));w.close()
+ assert(calls.includes('/auth/v1/logout?scope=local'));w.close()
 }
 console.log('CSP hashes, simulated MFA setup, challenge, cancellation and idle revocation passed')
 const testWindow=new JSDOM(html,{url:'https://bearing.simiele.net/',runScripts:'dangerously',beforeParse(w){
