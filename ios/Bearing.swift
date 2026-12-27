@@ -192,11 +192,13 @@ private enum DeviceSession {
     private let cloudURL="https://tsrgymgvpnbmtedmezkc.supabase.co"
     private let cloudKey="sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"
     private var savedMode:String? {UserDefaults.standard.string(forKey:modeKey)}
+    var savedSignIn:Bool {savedMode=="cloud" && auth != nil}
     private func remember(){
         if local {UserDefaults.standard.set("local",forKey:modeKey);return}
         guard let auth else {return}
         do {
             try DeviceSession.save(auth.refresh_token)
+            guard try DeviceSession.read()==auth.refresh_token else {throw SyncIssue.storage}
             UserDefaults.standard.set("cloud",forKey:modeKey)
         } catch {
             UserDefaults.standard.removeObject(forKey:modeKey)
@@ -455,6 +457,12 @@ private enum DeviceSession {
         }
     }
 }
+private var bearingVersion:String {
+    let info=Bundle.main.infoDictionary
+    let version=info?["CFBundleShortVersionString"] as? String ?? "unknown"
+    let build=info?["CFBundleVersion"] as? String ?? "unknown"
+    return "Bearing "+version+" ("+build+")"
+}
 struct Login: View {
     @EnvironmentObject var store:Store
     @AppStorage("email") var email=""
@@ -481,6 +489,7 @@ struct Login: View {
                     Text("Local data stays separate from cloud data. Export before deleting the app.").font(.footnote)
                 }
                 }
+                Text(bearingVersion).font(.footnote).foregroundStyle(.secondary)
             }.disabled(store.busy).navigationTitle("Bearing")
         }
     }
@@ -651,7 +660,12 @@ struct Home: View {
     var settings:some View {
         NavigationStack {
             List {
-                Text(store.local ? "On this iPhone only":"Connected to Supabase")
+                Section {
+                    Text(store.local ? "On this iPhone only":"Connected to Supabase")
+                    if !store.local {
+                        Label(store.savedSignIn ? "Sign-in saved on this iPhone" : "Sign-in not saved",systemImage:store.savedSignIn ? "lock.fill":"exclamationmark.triangle")
+                    }
+                } footer: { Text(bearingVersion) }
                 Section("Encrypted backup") {
                     Text("Use a separate passphrase of at least 12 characters. Store it safely. Restore through Bearing on the web.").font(.footnote)
                     SecureField("Backup passphrase",text:$passphrase)

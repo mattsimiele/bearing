@@ -66,21 +66,28 @@ cat >> "$tmp/check.swift" <<'SWIFT'
         await first.start(onDevice:false,email:"example",password:"mock")
         precondition(first.factorID != nil && DeviceSession.saved==nil)
         await first.verify("000000")
-        precondition(first.ready && DeviceSession.saved=="mock-2")
+        precondition(first.ready && first.savedSignIn && DeviceSession.saved=="mock-2")
+        let cold=Store()
+        cold.phaseChanged(.active)
+        for _ in 0..<100 where !cold.ready {try? await Task.sleep(nanoseconds:1_000_000)}
+        precondition(cold.ready && cold.savedSignIn && !cold.locked && DeviceSession.saved=="mock-3")
         let next=Store()
         LAContext.allowed=false
         await next.unlock()
-        precondition(next.locked && MockTransport.refreshes.isEmpty)
+        precondition(next.locked && MockTransport.refreshes==["mock-2"])
         LAContext.allowed=true
         MockTransport.offline=true
         await next.unlock()
-        precondition(next.locked && DeviceSession.saved=="mock-2")
+        precondition(next.locked && DeviceSession.saved=="mock-3")
         MockTransport.offline=false
-        await next.unlock()
-        precondition(next.ready && !next.locked && MockTransport.refreshes==["mock-2"] && DeviceSession.saved=="mock-3")
+        next.phaseChanged(.background)
+        next.phaseChanged(.active)
+        for _ in 0..<100 where !next.ready {try? await Task.sleep(nanoseconds:1_000_000)}
+        precondition(next.savedSignIn)
+        precondition(next.ready && !next.locked && MockTransport.refreshes==["mock-2","mock-3"] && DeviceSession.saved=="mock-4")
         MockTransport.rejectOnce=true
         await next.refresh()
-        precondition(DeviceSession.saved=="mock-4" && MockTransport.refreshes.last=="mock-3")
+        precondition(DeviceSession.saved=="mock-5" && MockTransport.refreshes.last=="mock-4")
         let third=Store()
         MockTransport.revoked=true
         await third.unlock()
@@ -94,7 +101,7 @@ cat >> "$tmp/check.swift" <<'SWIFT'
         MockTransport.deny=false
         await third.start(onDevice:false,email:"example",password:"mock")
         third.signOut()
-        precondition(DeviceSession.saved==nil && !third.ready)
+        precondition(DeviceSession.saved==nil && !third.ready && !third.savedSignIn)
         let final=Store()
         await final.unlock()
         precondition(!final.ready && !final.locked)
