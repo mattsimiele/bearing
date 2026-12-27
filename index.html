@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://tsrgymgvpnbmtedmezkc.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101822"><title>Bearing · Personal planner</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; manifest-src 'self'; connect-src https://www.googleapis.com/calendar/v3/freeBusy https://accounts.google.com/gsi/ https://tsrgymgvpnbmtedmezkc.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101822"><title>Bearing · Personal planner</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1120px;background:#101822;color:#f3f5fc;padding:0 4% 32px;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--green:#94c7ff;--edge:#2a303a}
 header,nav,.line,.week,form,.row,.habit,.metrics{display:flex;align-items:center;gap:10px}header{padding:18px 0;border-bottom:1px solid var(--edge)}header b{font-size:22px;letter-spacing:-1px;margin-right:auto}button,input,select,textarea{min-width:0;border:0;border-radius:10px;background:#242b36;font:inherit;color:inherit;padding:10px}button,select{cursor:pointer}button:hover{filter:brightness(1.25)}nav button,.week button{background:none;color:#afb9ca}nav .on{background:#1b3332;color:var(--green)}h1{letter-spacing:-1.5px;margin:0;font-size:clamp(29px,4vw,42px)}h2{font-size:18px;margin:0;letter-spacing:-.5px}small,p,footer{color:#a4afbf;font-size:13px}small{display:block}p{margin:5px 0 12px}.line{justify-content:space-between}.hero{margin:24px 0 16px}.label{font-size:11px;letter-spacing:1.7px;color:var(--green);font-weight:700}.ring{width:77px;aspect-ratio:1;flex:none;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#101822 57%,transparent 59%),conic-gradient(var(--green) var(--p),#252c36 0);font-weight:bold}
@@ -84,6 +84,20 @@ body .grid,body[data-look] .grid{display:block}.hero h1{font-size:32px}.hero inp
 @media(max-width:390px){#appearance #sync:not(.bad){font-size:11px}.hero{flex-wrap:wrap}.hero input{width:125px}.businessFilter button{padding:8px 3px}.hero .label{max-width:142px}}
 @media(min-width:1250px){body[data-look] .grid.boardMode{grid-template-columns:minmax(575px,2fr) minmax(300px,1fr)}}
 @media(max-width:960px){body[data-look] .grid.boardMode{display:block}body[data-look] header{background:none}dialog:not(:has(form)) button{margin-top:10px}}
+#capture .planTime{grid-column:1/-1;min-width:0}
+.planTime summary,#agenda button,.draft,.slot{color:var(--green);font-size:14px;cursor:pointer}
+#capture .planTime summary{padding:6px 2px}
+.timing{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.timing label{flex:1;min-width:110px;font-size:14px}
+.timing input,.timing select{display:block;width:100%;margin-top:4px;min-height:42px}
+#agenda{margin:6px 0;font-size:14px}
+#blocks{white-space:pre-line;line-height:1.8;overflow-wrap:anywhere}
+#agenda .line{flex-wrap:wrap}
+@media(max-width:960px){#capture:has(.planTime){display:grid!important;grid-template-columns:1fr 1fr}#capture:has(.planTime) select{display:block!important;min-width:0}}
+body[data-look] button.primary,body[data-look] .week button.on,body[data-look] button.checked,body[data-look] #phone button:nth-child(3){background:var(--green)!important;color:var(--contrast)!important}
+body[data-look] .businessFilter button[aria-pressed=true]{color:var(--green)!important;background:transparent!important}
+body[data-look] #agenda button{color:var(--green);background:transparent;padding:10px 0}
+body[data-look] .row small.slot{color:var(--green)!important}
 </style>
 <style>[hidden]{display:none!important}body:has(#gate){padding:0;display:grid;place-items:center;min-height:100dvh}#signin{width:min(90vw,400px);display:grid;padding:28px;gap:14px}#signin input{background:var(--field);padding:14px}#loginError{color:#ffba8f}#localBadge{margin:10px}</style>
 <div id=gate><form id=signin><h1>Bearing</h1><small id=hint>Sign in to your private planner.</small><input id=email type=email required autocomplete=username placeholder="Email"><input type=password required autocomplete=current-password id=password placeholder="Password"><input type=password id=again hidden placeholder="Confirm passphrase"><button class=primary>Sign in</button><button type=button id=recovery hidden>Set or reset password</button><small id=loginError role=alert></small></form></div>
@@ -136,7 +150,7 @@ window.onbeforeunload=e=>{if(dirty||busy){e.preventDefault();e.returnValue=true}
 function change(){
  const form=$('capture'),draft=form?.elements?.[0]?.value?Array.from(form.elements,x=>x.value):null
  save();render()
- if(draft&&$('capture'))draft.slice(0,4).forEach((v,i)=>$('capture').elements[i].value=v)
+ if(draft&&$('capture'))draft.slice(0,7).forEach((v,i)=>$('capture').elements[i].value=v)
 }
 function go(p,d=today){if(page!==p){business=0;board=false;}page=p;day=d;render();resetScroll()}
 const when=t=>t.done||((t.list==='Day'||t.list==='Waiting')&&t.date?(t.date<today?today:t.date):null)
@@ -206,21 +220,124 @@ function businessFilter(){
  return `<div class=businessFilter>${['All',area[1],area[2]].map((label,b)=>`<button aria-pressed="${business===b}" onclick="business=${b};render()">${label}</button>`).join('')}</div>`
 }
 
+const timeOK=v=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+const lengths=[15,30,45,60,90,120,180,240]
+function timeFields(t={}){
+ return `<div class=timing><label>Start <input type=time name=startAt value="${timeOK(t.time)?t.time:''}"></label><label>Duration <select name=minutes>${lengths.map(m=>`<option value="${m}" ${(t.minutes||30)===m?'selected':''}>${m} min</option>`).join('')}</select></label></div>`
+}
+function timing(form,list){
+ const time=form.elements.startAt.value
+ return time&&['Day','Waiting'].includes(list)?{time,minutes:+form.elements.minutes.value}:{time:undefined,minutes:undefined}
+}
+function interval(t){
+ if(!timeOK(t.time)||!t.date)return null
+ const start=new Date(t.date+'T'+t.time)
+ if(isNaN(start)||start.getHours()!==Number(t.time.slice(0,2))||key(start)!==t.date)return null
+ return [start,new Date(+start+60000*(t.minutes||30))]
+}
+const shortTime=d=>d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+function draftEvent(t){
+ const span=interval(t)
+ if(!span || t.done || t.date<today)return ''
+ const dates=span.map(d=>d.toISOString().replace(/[-:]/g,'').replace('.000Z','Z')).join('/')
+ const params=new URLSearchParams({action:'TEMPLATE',text:t.name,dates})
+ return `<a class=draft target=_blank rel="noreferrer noopener" href="https://calendar.google.com/calendar/render?${esc(params)}">Draft in Google Calendar</a><small>Opens the saved title and time in Google. Save there once. Later changes won’t sync.</small>`
+}
+function taskTime(t){
+ if(!t.time)return ''
+ const span=interval(t)
+ if(!span)return '<small>Invalid local time · Select another</small>'
+ const overlaps=pair=>pair&&span[0]<pair[1]&&span[1]>pair[0]
+ const clash=!t.done&&tasks.some(other=>other!==t&&!other.done&&overlaps(interval(other)))
+ return `<small class=slot>${shortTime(span[0])} · ${t.minutes||30} min${!t.done&&t.date<today?' · Missed time':clash?' · Task overlap':''}</small>`
+}
+let googleAccess='',googleTimer,googleBusy=[],googleDay='',googleRequest=0
+function disconnectCalendar(){
+ googleRequest++;clearTimeout(googleTimer)
+ googleAccess='';googleBusy=[];googleDay=''
+ if($('agenda'))$('agenda').innerHTML=calendarPanel()
+}
+function calendarPanel(){
+ if(!googleAccess)return '<button type=button onclick="setupCalendar()">Check Google Calendar availability</button>'
+ return '<div class=line><b>Google Calendar · Busy</b><button onclick="checkCalendar()">Refresh</button><button onclick="disconnectCalendar()">Disconnect</button></div><div id=blocks></div>'
+}
+function setupCalendar(){
+ const modal=document.createElement('dialog')
+ document.body.append(modal)
+ modal.innerHTML=`<form><h2>Google Calendar</h2><p>Check busy times on your primary calendar for the selected day. No event titles or task details are exchanged. Access lasts until expiry, disconnect or reload.</p><details><summary>One-time Google setup</summary><p>Enable Calendar API in Google Cloud, add your account as a test user, and create a Web application OAuth client with this JavaScript origin <strong>${esc(location.origin)}</strong>. Use only the public client ID.</p></details><label>Web client ID<input required autocomplete=off placeholder="….apps.googleusercontent.com"></label><small role=status></small><button class=primary>Load Google sign-in</button><button type=button>Cancel</button></form>`
+ const input=modal.querySelector('input'),status=modal.querySelector('small'),button=modal.querySelector('.primary')
+ input.value=localStorage.getItem('bearing.google.client')||''
+ modal.onclose=()=>modal.remove()
+ modal.querySelector('[type=button]').onclick=()=>modal.close()
+ modal.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  const id=input.value.trim()
+  if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)){status.textContent='Enter the public web client ID.';return}
+  if(!window.google?.accounts?.oauth2){
+   button.disabled=true
+   const loader=document.createElement('script')
+   loader.src='https://accounts.google.com/gsi/client'
+   loader.onload=()=>{button.disabled=false;button.textContent='Connect Google Calendar';status.textContent='Ready. Choose Connect to continue.'}
+   loader.onerror=()=>{button.disabled=false;status.textContent='Could not load Google sign-in.'}
+   document.head.append(loader);return
+  }
+  const failed=()=>{status.textContent='Could not connect. Check your Google settings and allow pop-ups.'}
+  const client=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/calendar.freebusy',include_granted_scopes:false,error_callback:failed,callback:r=>{
+   if(!modal.isConnected)return
+   if(!r.access_token){failed();return}
+   localStorage.setItem('bearing.google.client',id)
+   googleAccess=r.access_token
+   googleTimer=setTimeout(disconnectCalendar,1000*(Number(r.expires_in)||3600))
+   modal.close()
+   if($('agenda')){$('agenda').innerHTML=calendarPanel();checkCalendar()}
+  }})
+  client.requestAccessToken()
+ }
+ modal.showModal()
+}
+async function checkCalendar(){
+ if(!googleAccess||!$('blocks'))return
+ const n=++googleRequest,selected=day,box=$('blocks')
+ googleBusy=[];googleDay=''
+ box.textContent='Checking availability…'
+ try{
+  const midnight=d=>new Date(d+'T00:00').toISOString()
+  const response=await fetch('https://www.googleapis.com/calendar/v3/freeBusy',{method:'POST',headers:{Authorization:'Bearer '+googleAccess,'Content-Type':'application/json'},body:JSON.stringify({timeMin:midnight(selected),timeMax:midnight(add(selected,1)),items:[{id:'primary'}]})})
+  if(response.status===401&&n===googleRequest){disconnectCalendar();return}
+  if(!response.ok)throw Error()
+  const result=(await response.json()).calendars.primary
+  if(result.errors?.length||!Array.isArray(result.busy))throw Error()
+  if(n!==googleRequest||selected!==day||!box.isConnected)return
+  googleDay=selected
+  googleBusy=result.busy.map(b=>[new Date(b.start),new Date(b.end)])
+  showBlocks()
+ }catch{box.textContent='Availability unknown. Check Calendar API access and retry.'}
+}
+function showBlocks(){
+ const box=$('blocks')
+ if(!box||!googleAccess)return
+ if(googleDay!==day){checkCalendar();return}
+ box.textContent=googleBusy.map(([a,b])=>{
+  const conflicts=tasks.filter(t=>{const span=interval(t);return !t.done&&span&&span[0]<b&&span[1]>a})
+  return shortTime(a)+' – '+shortTime(b)+(conflicts.length?' · Overlap with '+conflicts.map(t=>t.name).join(', '):'')
+ }).join('\n')||'No busy times on your primary calendar.'
+}
+
 function edit(i){
  const t=tasks[i],dialog=document.createElement('dialog')
  document.body.append(dialog)
- dialog.innerHTML=`<form><h2>Edit task</h2><input required maxlength=500 value="${esc(t.name)}"><label>Area<select>${area.map((a,j)=>`<option value="${j}" ${j===t.area?'selected':''}>${a}</option>`).join('')}</select></label><label>List<select>${['Day','Inbox','Later','Waiting'].map(a=>`<option ${t.list===a?'selected':''}>${a}</option>`).join('')}</select></label><label>Plan or follow up on<input type=date required value="${t.date||today}"></label><label>Fixed deadline (optional)<input type=date value="${t.due||''}"></label>${t.done?'':`<label>Repeat ${repeatPicker(t.repeat)}</label><small>Completing a repeat creates its next scheduled task. Choose No repeat to stop.</small>`}<label class=priority><input id=first type=checkbox ${t.first?'checked':''}> First up</label><button class=primary>Save changes</button><div class=line><button type=button id=del>Delete</button><button type=button id=cancel>Cancel</button></div></form>`
+ dialog.innerHTML=`<form><h2>Edit task</h2><input required maxlength=500 value="${esc(t.name)}"><label>Area<select>${area.map((a,j)=>`<option value="${j}" ${j===t.area?'selected':''}>${a}</option>`).join('')}</select></label><label>List<select>${['Day','Inbox','Later','Waiting'].map(a=>`<option ${t.list===a?'selected':''}>${a}</option>`).join('')}</select></label><label>Plan or follow up on<input type=date required value="${t.date||today}"></label><label>Fixed deadline (optional)<input type=date value="${t.due||''}"></label>${t.done?'':`<label>Repeat ${repeatPicker(t.repeat)}</label><small>Completing a repeat creates its next scheduled task. Choose No repeat to stop.</small>`}${timeFields(t)}${draftEvent(t)}<label class=priority><input id=first type=checkbox ${t.first?'checked':''}> First up</label><button class=primary>Save changes</button><div class=line><button type=button id=del>Delete</button><button type=button id=cancel>Cancel</button></div></form>`
  dialog.onclose=()=>dialog.remove()
  $('cancel').onclick=()=>dialog.close()
  $('del').onclick=()=>{$('del').textContent='Confirm deletion';$('del').onclick=()=>{tasks.splice(i,1);dialog.close();change()}}
  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();let [name,a,l,d,due]=e.target.elements;if(!name.value.trim()){name.value='';name.reportValidity();return;}const repeat=t.done?t.repeat:+e.target.elements.frequency.value
  if(t.date!==d.value||t.repeat!==repeat)t.anchor=d.value
- Object.assign(t,{name:name.value.trim(),area:+a.value,list:l.value,date:d.value,due:due.value,repeat,first:dialog.querySelector("#first").checked,modified:true});business=0;dialog.close();change()}
+ Object.assign(t,{...timing(e.target,l.value),name:name.value.trim(),area:+a.value,list:l.value,date:d.value,due:due.value,repeat,first:dialog.querySelector("#first").checked,modified:true});business=0;dialog.close();change()}
  dialog.showModal()
 }
 function row(t){
  const i=tasks.indexOf(t)
- return `<div class=row><button class="box ${t.done?'checked':''}" aria-label="Toggle completion" aria-pressed="${!!t.done}" onclick="completeTask(${i})">${t.done?'✓':''}</button><button class=task onclick="edit(${i})">${t.done?'<del>'+esc(t.name)+'</del>':esc(t.name)}<small style="color:${color[t.area]}">${t.area===6?'The Curd Nerd + The Wedge':area[t.area]}${t.list==='Waiting'?' · Follow up '+(t.date||''):''}</small>${t.repeat?`<small>${patterns[t.repeat]}${t.done&&tasks.find(x=>x.id&&x.id===t.nextId)?' · Next '+tasks.find(x=>x.id===t.nextId).date:''}</small>`:''}${!t.done&&when(t)===today&&t.date<today?'<small>Carried from '+t.date+'</small>':''}${t.due?'<small style="color:#ffbc95">Due '+t.due+'</small>':''}</button>${t.ref!=null?`<button onclick="query=library[${t.ref}].title;series=kind='';saved=false;go(5)">Source</button>`:''}<button aria-label="Edit task" onclick="edit(${i})">•••</button></div>`
+ return `<div class=row><button class="box ${t.done?'checked':''}" aria-label="Toggle completion" aria-pressed="${!!t.done}" onclick="completeTask(${i})">${t.done?'✓':''}</button><button class=task onclick="edit(${i})">${t.done?'<del>'+esc(t.name)+'</del>':esc(t.name)}${taskTime(t)}<small style="color:${color[t.area]}">${t.area===6?'The Curd Nerd + The Wedge':area[t.area]}${t.list==='Waiting'?' · Follow up '+(t.date||''):''}</small>${t.repeat?`<small>${patterns[t.repeat]}${t.done&&tasks.find(x=>x.id&&x.id===t.nextId)?' · Next '+tasks.find(x=>x.id===t.nextId).date:''}</small>`:''}${!t.done&&when(t)===today&&t.date<today?'<small>Carried from '+t.date+'</small>':''}${t.due?'<small style="color:#ffbc95">Due '+t.due+'</small>':''}</button>${t.ref!=null?`<button onclick="query=library[${t.ref}].title;series=kind='';saved=false;go(5)">Source</button>`:''}<button aria-label="Edit task" onclick="edit(${i})">•••</button></div>`
 }
 function toggle(i){
  let active=data.sessions.find(s=>!s.end),now=Date.now()
@@ -342,6 +459,7 @@ function group(label,items){
  return items.length?`<h2 class=group>${label}</h2>${items.map(row).join('')}`:''
 }
 function taskList(rows){
+ rows=[...rows].sort((a,b)=>((a.date>=today&&a.time)||'99:99').localeCompare((b.date>=today&&b.time)||'99:99','en',{numeric:true}))
  const todo=rows.filter(t=>!t.done),finished=rows.filter(t=>t.done)
  if(!page&&board)return `${group('Both businesses',rows.filter(t=>t.area===6))}
  <div class=boards>${[1,2].filter(i=>!business||i===business).map(i=>`<section>${timers(i-1)}${rows.filter(t=>t.area===i).map(row).join('')||'<p>No separate tasks scheduled.</p>'}<button onclick="quick();$('capture').elements[2].value='${i}'">+ Add task</button></section>`).join('')}</div>
@@ -365,12 +483,13 @@ function render(){
  app.innerHTML=`<div class="hero line"><div><div class=label>${date(day).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase()}</div><h1>${heading}</h1></div>${page?'':`<input aria-label="Calendar" type=date value="${day}" onchange="if(this.value)go(0,this.value)">`}</div>
  <div class="grid ${board&&!page?'boardMode':''}"><div class=workspace>
  ${page?'':`<div class=line><span>${done} of ${rows.length} complete</span><button id=mode onclick="board=!board;business=0;render()">${glyph(board?0:7)}${board?'Daily list':'Businesses'}</button></div><div class=progress><div style="width:${100*done/(rows.length||1)}%"></div></div>${calendar}`}
- ${page===4?'':`<form id=capture><input required maxlength=160 placeholder="What needs doing?" aria-label="New task"><select aria-label="Destination">${['Day','Inbox','Later','Waiting'].map((v,i)=>`<option value="${v}" ${i===page?'selected':''}>${i?v:day===today?'Today':day.slice(5)}</option>`).join('')}</select><select aria-label="Area">${area.map((a,i)=>`<option value="${i}" ${i===5?'selected':''}>${a}</option>`).join('')}</select>${repeatPicker()}<button class=primary>+ Add</button></form>`}
- ${page===4?`<section><h2>Weekly review</h2><small>Week of ${wk} · ${pending('Later').length} long-term tasks</small><textarea rows=5 placeholder="What worked? What needs to change?" oninput="data.notes['${wk}']=this.value;save()">${esc(data.notes[wk]||'')}</textarea></section>${Object.keys(data.notes).sort().reverse().filter(k=>k!==wk).map(k=>'<section>'+k+'<p>'+esc(data.notes[k])+'</p></section>').join('')}`:`<section class=tasks>${businessFilter()}${taskList(rows)}</section>${radarCard()}`}
+ ${page===4?'':`<form id=capture><input required maxlength=160 placeholder="What needs doing?" aria-label="New task"><select aria-label="Destination">${['Day','Inbox','Later','Waiting'].map((v,i)=>`<option value="${v}" ${i===page?'selected':''}>${i?v:day===today?'Today':day.slice(5)}</option>`).join('')}</select><select aria-label="Area">${area.map((a,i)=>`<option value="${i}" ${i===5?'selected':''}>${a}</option>`).join('')}</select>${repeatPicker()}<button class=primary>+ Add</button><details class=planTime><summary>Time & duration</summary>${timeFields()}<small>For Day and Waiting tasks</small></details></form>`}
+ ${page===4?`<section><h2>Weekly review</h2><small>Week of ${wk} · ${pending('Later').length} long-term tasks</small><textarea rows=5 placeholder="What worked? What needs to change?" oninput="data.notes['${wk}']=this.value;save()">${esc(data.notes[wk]||'')}</textarea></section>${Object.keys(data.notes).sort().reverse().filter(k=>k!==wk).map(k=>'<section>'+k+'<p>'+esc(data.notes[k])+'</p></section>').join('')}`:`${page?'':'<div id=agenda>'+calendarPanel()+'</div>'}<section class=tasks>${businessFilter()}${taskList(rows)}</section>${radarCard()}`}
  ${briefing()}
  </div><aside>${chart()}<section><div class=line><h2>Business time</h2><small>This week</small></div><strong id=total></strong>${!page&&board?'':timers(0)+timers(1)}</section>${stats()}</aside></div>`
  tick()
- if($('capture'))$('capture').onsubmit=e=>{e.preventDefault();let [a,b,c,f]=e.target.elements,name=a.value.trim();if(!name)return;tasks.push({name,list:b.value,area:+c.value,repeat:+f.value,date:day<today?today:day});a.value='';business=0;page=['Day','Inbox','Later','Waiting'].indexOf(b.value);if(day<today)day=today;change()}
+ showBlocks()
+ if($('capture'))$('capture').onsubmit=e=>{e.preventDefault();let [a,b,c,f]=e.target.elements,name=a.value.trim();if(!name)return;tasks.push({...timing(e.target,b.value),name,list:b.value,area:+c.value,repeat:+f.value,date:day<today?today:day});a.value='';business=0;page=['Day','Inbox','Later','Waiting'].indexOf(b.value);if(day<today)day=today;change()}
 }
 async function refresh(){
  const idle=()=>loaded&&!locked&&!busy&&!dirty&&!document.querySelector('details[open] #entry,dialog,input:focus,textarea:focus,select:focus,#entry:focus-within')&&!$('capture')?.elements[0].value&&!document.querySelector('#entry textarea')?.value&&!document.querySelector('#entry input:nth-child(2)')?.value
@@ -524,7 +643,7 @@ async function importBackup(input){
 }
 function checkData(value){
  const dateOK=d=>!d||typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)
- if(!value.notes||typeof value.notes!=='object'||Array.isArray(value.notes)||!value.sessions.every(s=>[0,1].includes(s.i)&&Number.isFinite(s.start))||value.tasks.some(t=>typeof t.name!=='string'||![t.date,t.done,t.due,t.anchor].every(dateOK)||!Number.isInteger(t.area)||t.ref!=null&&(!Number.isInteger(t.ref)||!value.library[t.ref]))||
+ if(!value.notes||typeof value.notes!=='object'||Array.isArray(value.notes)||!value.sessions.every(s=>[0,1].includes(s.i)&&Number.isFinite(s.start))||value.tasks.some(t=>typeof t.name!=='string'||t.time!=null&&!timeOK(t.time)||t.minutes!=null&&!lengths.includes(t.minutes)||![t.date,t.done,t.due,t.anchor].every(dateOK)||!Number.isInteger(t.area)||t.ref!=null&&(!Number.isInteger(t.ref)||!value.library[t.ref]))||
  value.library.some(x=>!dateOK(x.date)||x.url&&!/^https:\/\//i.test(x.url)||['title','series','body','type','where','why'].some(k=>typeof x[k]!=='string'))||
  value.habits.some(h=>typeof h.name!=='string'||!h.log)||Object.keys(value.notes).some(k=>!dateOK(k)))throw Error('Invalid planner data.')
 }
