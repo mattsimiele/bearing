@@ -106,7 +106,55 @@ struct AuthFactor: Decodable { let id,status,factor_type:String }
 struct AuthUser: Decodable { let factors:[AuthFactor]? }
 struct Challenge: Decodable { let id:String }
 struct Credentials: Decodable { let user:AuthUser?; let access_token, refresh_token: String; let expires_in: Int }
-enum SyncIssue: Error { case invalid, stale }
+enum SyncIssue: Error { case invalid, stale, denied, expired, storage }
+
+enum SessionPolicy {
+    static func failure(path:String,status:Int,code:String?) -> SyncIssue {
+        if path.hasSuffix("grant_type=refresh_token") {
+            let terminal=["invalid_refresh_token","refresh_token_not_found","refresh_token_already_used","session_not_found","session_expired","user_not_found","user_banned","invalid_grant"]
+            if (400...403).contains(status), let code, terminal.contains(code) {return .denied}
+            if status==401 || status==403 {return .denied}
+        }
+        if path=="/rest/v1/rpc/bearing_sync" {
+            if status==401 {return .expired}
+            if status==403 {return .denied}
+        }
+        return .invalid
+    }
+}
+
+private enum DeviceSession {
+    private static let query:[String:Any]=[
+        kSecClass as String:kSecClassGenericPassword,
+        kSecAttrService as String:"net.simiele.bearing.session",
+        kSecAttrAccount as String:"production",
+        kSecAttrSynchronizable as String:false
+    ]
+    static func read() throws -> String? {
+        var request=query
+        request[kSecReturnData as String]=true
+        request[kSecMatchLimit as String]=kSecMatchLimitOne
+        var value:CFTypeRef?
+        let status=SecItemCopyMatching(request as CFDictionary,&value)
+        if status==errSecItemNotFound { return nil }
+        guard status==errSecSuccess,let data=value as? Data,let token=String(data:data,encoding:.utf8),!token.isEmpty else {throw SyncIssue.storage}
+        return token
+    }
+    static func save(_ token:String) throws {
+        guard !token.isEmpty else {throw SyncIssue.storage}
+        let fields:[String:Any]=[kSecValueData as String:Data(token.utf8),
+                                  kSecAttrAccessible as String:kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly]
+        var status=SecItemUpdate(query as CFDictionary,fields as CFDictionary)
+        if status==errSecItemNotFound {
+            status=SecItemAdd(query.merging(fields){_,new in new} as CFDictionary,nil)
+        }
+        guard status==errSecSuccess else {throw SyncIssue.storage}
+    }
+    static func remove() throws {
+        let status=SecItemDelete(query as CFDictionary)
+        guard status==errSecSuccess || status==errSecItemNotFound else {throw SyncIssue.storage}
+    }
+}
 
 @MainActor final class Store: ObservableObject {
     @Published var planner = Planner() { didSet { updateAlerts() } }
@@ -136,7 +184,79 @@ enum SyncIssue: Error { case invalid, stale }
     @Published var ready = false
     @Published var busy = false
     @Published var message = ""
-    @Published var locked = false
+    @Published var locked = true
+    private var backgrounded=false
+    private var shouldUnlock=true
+    private var generation=0
+    private let modeKey="sessionModeV1"
+    private let cloudURL="https://tsrgymgvpnbmtedmezkc.supabase.co"
+    private let cloudKey="sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"
+    private var savedMode:String? {UserDefaults.standard.string(forKey:modeKey)}
+    private func remember(){
+        if local {UserDefaults.standard.set("local",forKey:modeKey);return}
+        guard let auth else {return}
+        do {
+            try DeviceSession.save(auth.refresh_token)
+            UserDefaults.standard.set("cloud",forKey:modeKey)
+        } catch {
+            UserDefaults.standard.removeObject(forKey:modeKey)
+            message="Could not save the session to Keychain. You may need to sign in after restarting."
+        }
+    }
+    private func forget(){
+        UserDefaults.standard.removeObject(forKey:modeKey)
+        do {try DeviceSession.remove()} catch {message="Could not clear Keychain. Automatic sign-in is disabled."}
+        ready=false;auth=nil;factorID=nil;planner=Planner();revision=0
+        locked=false
+    }
+    private func sessionEnded(){
+        forget()
+        message="Your session ended. Please sign in again."
+    }
+    func phaseChanged(_ phase:ScenePhase){
+        if phase == .background {
+            backgrounded=true;generation+=1
+            if ready || locked {locked=true;shouldUnlock=true}
+        } else if phase == .active {
+            backgrounded=false
+            if locked && shouldUnlock && !busy {Task{await unlock()}}
+        }
+    }
+    private func finish(_ response:Reply,started:Int){
+        revision=response.rev ?? 0
+        planner=response.data ?? Planner()
+        factorID=nil;ready=true
+        locked=backgrounded || started != generation
+        if locked {shouldUnlock=true}
+    }
+    func unlock() async {
+        guard locked,!busy,!backgrounded else {return}
+        shouldUnlock=false
+        guard ready || savedMode != nil else {locked=false;return}
+        busy=true
+        defer{busy=false}
+        let started=generation
+        do {
+            guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock Bearing"),
+                  started==generation,!backgrounded else {return}
+        } catch {return}
+        do {
+            if !ready {
+                if savedMode=="local" {project="";key=""}
+                else {
+                    project=cloudURL;key=cloudKey
+                    if auth==nil {
+                        guard let saved=try DeviceSession.read() else {sessionEnded();return}
+                        try await renew(saved)
+                    }
+                }
+            }
+            let response=try await sync()
+            finish(response,started:started)
+        } catch SyncIssue.denied {sessionEnded()}
+          catch SyncIssue.storage {message="Unlock this iPhone and try again. Your session has not been cleared."}
+          catch {message="Could not reconnect. Check your connection, then tap Unlock Bearing to retry."}
+    }
     private var project = ""
     private var key = ""
     private var auth: Credentials?
@@ -158,12 +278,21 @@ enum SyncIssue: Error { case invalid, stale }
             request.setValue("Bearer " + auth.access_token,forHTTPHeaderField:"Authorization")
         }
         let (response,info) = try await transport.data(for:request)
-        guard (info as? HTTPURLResponse)?.statusCode == 200 else { throw SyncIssue.invalid }
+        guard let status=(info as? HTTPURLResponse)?.statusCode else {throw SyncIssue.invalid}
+        if status != 200 {
+            let json=try? JSONSerialization.jsonObject(with:response) as? [String:Any]
+            throw SessionPolicy.failure(path:path,status:status,code:(json?["error_code"] as? String) ?? (json?["error"] as? String))
+        }
         return try JSONDecoder().decode(T.self,from:response)
     }
     private func token(_ body:[String:String], kind:String) async throws {
         auth = try await post("/auth/v1/token?grant_type="+kind,JSONEncoder().encode(body),as:Credentials.self)
         expires = Date().addingTimeInterval(Double(auth!.expires_in)-60)
+    }
+    private func renew(_ saved:String) async throws {
+        try await token(["refresh_token":saved],kind:"refresh_token")
+        // Supabase rotates refresh tokens. Save the replacement before another request.
+        remember()
     }
     private func sync(_ update:Planner? = nil) async throws -> Reply {
         if local {
@@ -174,23 +303,32 @@ enum SyncIssue: Error { case invalid, stale }
             let current = FileManager.default.fileExists(atPath:file.path) ? try JSONDecoder().decode(Planner.self,from:Data(contentsOf:file)) : Planner()
             return Reply(rev:0,data:current)
         }
-        if let auth, Date() >= expires { try await token(["refresh_token":auth.refresh_token],kind:"refresh_token") }
+        guard let current=auth else {throw SyncIssue.denied}
+        if Date() >= expires {try await renew(current.refresh_token)}
         var body = Data("{}".utf8)
         if let update { body = try JSONEncoder().encode(Change(expected:revision,payload:update)) }
-        let response = try await post("/rest/v1/rpc/bearing_sync",body,as:Reply.self)
+        let response:Reply
+        do {response=try await post("/rest/v1/rpc/bearing_sync",body,as:Reply.self)}
+        catch SyncIssue.expired {
+            guard let fresh=auth else {throw SyncIssue.denied}
+            try await renew(fresh.refresh_token)
+            do {response=try await post("/rest/v1/rpc/bearing_sync",body,as:Reply.self)}
+            catch SyncIssue.expired {throw SyncIssue.denied}
+        }
         if response.conflict == true { throw SyncIssue.stale }
         guard response.rev != nil else { throw SyncIssue.invalid }
         return response
     }
-    func start(project:String,key:String,email:String,password:String) async {
+    func start(onDevice:Bool,email:String,password:String) async {
         guard !busy else { return }
         busy=true
+        let started=generation
         defer { busy=false }
         do {
             guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock Bearing") else { return }
             auth=nil;factorID=nil
-            self.project=project
-            self.key=key
+            project=onDevice ? "" : cloudURL
+            key=onDevice ? "" : cloudKey
             if !local {
                 guard project.range(of:"^https://[a-z0-9-]+[.]supabase[.]co$", options:.regularExpression) != nil, key.hasPrefix("sb_publishable_") else { throw SyncIssue.invalid }
                 try await token(["email":email,"password":password],kind:"password")
@@ -200,13 +338,11 @@ enum SyncIssue: Error { case invalid, stale }
                 }
             }
             let response=try await sync()
-            revision=response.rev ?? 0
-            planner=response.data ?? Planner()
-            ready=true
-            locked=false
+            remember();finish(response,started:started)
         } catch { message="Check device authentication, settings and account access." }
     }
     func verify(_ code:String) async {
+        let started=generation
         guard !busy, let id=factorID, UUID(uuidString:id) != nil else {return}
         busy=true
         defer {busy=false}
@@ -217,8 +353,7 @@ enum SyncIssue: Error { case invalid, stale }
             let result=try await post(path+"/verify",body,as:Credentials.self)
             auth=result;expires=Date().addingTimeInterval(Double(result.expires_in)-60)
             let response=try await sync()
-            revision=response.rev ?? 0;planner=response.data ?? Planner()
-            factorID=nil;ready=true;locked=false
+            remember();finish(response,started:started)
         } catch {message="Verification failed. Try a fresh code or sign in again."}
     }
     func refresh() async {
@@ -228,7 +363,8 @@ enum SyncIssue: Error { case invalid, stale }
         do {
             let result=try await sync()
             if let value=result.data { planner=value;revision=result.rev ?? revision }
-        } catch { message="Could not sync. Check connection or sign in again." }
+        } catch SyncIssue.denied {sessionEnded()}
+        catch { message="Could not sync. Check connection or sign in again." }
     }
     func commit(_ value:Planner) async -> Bool {
         guard ready,!busy,!locked else { return false }
@@ -239,7 +375,8 @@ enum SyncIssue: Error { case invalid, stale }
             revision=result.rev ?? revision
             planner=value
             return true
-        } catch SyncIssue.stale { message="Changed on another device. Refresh before retrying." }
+        } catch SyncIssue.denied {sessionEnded()}
+        catch SyncIssue.stale { message="Changed on another device. Refresh before retrying." }
         catch { message="Save unconfirmed. Refresh before retrying." }
         return false
     }
@@ -268,7 +405,7 @@ enum SyncIssue: Error { case invalid, stale }
     func signOut(){
         guard !busy else {return}
         let old=auth
-        ready=false;auth=nil;factorID=nil;planner=Planner();revision=0
+        forget()
         if let old, !local, let url=URL(string:project+"/auth/v1/logout?scope=local") {
             busy=true
             Task {
@@ -289,17 +426,21 @@ enum SyncIssue: Error { case invalid, stale }
 @main struct BearingApp: App {
     @UIApplicationDelegateAdaptor(NotificationDelegate.self) private var notificationDelegate
     @StateObject private var store=Store()
+    @State private var confirmSignOut=false
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
             Group {
                 if store.locked {
-                    Button("Unlock Bearing",systemImage:"lock") {
-                        Task {
-                            if (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock Bearing")) == true {
-                                store.locked=false
-                                await store.refresh()
-                            }
+                    VStack(spacing:20){
+                        if store.busy {ProgressView("Opening Bearing…")}
+                        else {
+                            Button("Unlock Bearing",systemImage:"lock"){Task{await store.unlock()}}
+                            Button("Sign out on this iPhone",role:.destructive){confirmSignOut=true}
+                                .confirmationDialog("Forget this sign-in?",isPresented:$confirmSignOut,titleVisibility:.visible){
+                                    Button("Sign out",role:.destructive){store.signOut()}
+                                    Button("Cancel",role:.cancel){}
+                                }
                         }
                     }
                 } else if store.ready { Home() }
@@ -309,17 +450,13 @@ enum SyncIssue: Error { case invalid, stale }
             .preferredColorScheme(.dark)
             .tint(Color(red:0.58,green:0.78,blue:1))
             .privacySensitive()
-            .onChange(of:phase){_,next in
-                if next == .background && store.ready { store.locked=true }
-            }
+            .onChange(of:phase,initial:true){_,next in store.phaseChanged(next)}
             .alert("Bearing",isPresented:Binding(get:{!store.message.isEmpty},set:{if !$0 {store.message=""}})) { Button("OK"){} } message:{Text(store.message)}
         }
     }
 }
 struct Login: View {
     @EnvironmentObject var store:Store
-    private let url="https://tsrgymgvpnbmtedmezkc.supabase.co"
-    private let api="sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"
     @AppStorage("email") var email=""
     @State private var password=""
     @State private var code=""
@@ -335,11 +472,12 @@ struct Login: View {
                 } else {
                 Section("Sync with the web") {
                     TextField("Email",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                    SecureField("Password",text:$password)
-                    Button("Sign in"){ Task { await store.start(project:url,key:api,email:email,password:password);password="" } }.disabled(url.isEmpty || password.isEmpty)
+                    SecureField("Password",text:$password).textContentType(.password)
+                    Text("Stay signed in on this iPhone. Face ID or your device passcode protects Bearing.").font(.footnote)
+                    Button("Sign in"){ Task { await store.start(onDevice:false,email:email,password:password);password="" } }.disabled(email.isEmpty || password.isEmpty)
                 }
                 Section {
-                    Button("Open on this iPhone only"){ Task { await store.start(project:"",key:"",email:"",password:"") } }
+                    Button("Open on this iPhone only"){ Task { await store.start(onDevice:true,email:"",password:"") } }
                     Text("Local data stays separate from cloud data. Export before deleting the app.").font(.footnote)
                 }
                 }

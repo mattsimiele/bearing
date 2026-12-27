@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ./test-model.sh
+./test-session.sh
 plutil -lint PrivacyInfo.xcprivacy
 archive="$(mktemp -d)/Bearing.xcarchive"
 xcodebuild -project Bearing.xcodeproj -scheme Bearing -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive

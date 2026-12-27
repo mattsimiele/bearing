@@ -2,7 +2,9 @@
 
 Open Bearing.xcodeproj in Xcode 16 or later on your Mac. Choose the Bearing target, select your team under Signing & Capabilities and set a unique bundle identifier if required. Select a connected iPhone with iOS 17 or later and click Run. Enable Developer Mode when prompted. A free personal team normally requires rebuilding after seven days. TestFlight requires Apple Developer Program enrollment.
 
-This is SwiftUI source. The phone connects directly to the Bearing Supabase project. The destination is fixed in the app. Sign in with your private Bearing credentials. Device authentication is required. Only the public project configuration is stored in the project. Passwords and sessions are held in memory, so a fresh launch requires sign-in. Use the Account tab to sign out.
+This is SwiftUI source. The phone connects directly to the Bearing Supabase project. The destination is fixed in the app. Sign in with your private Bearing credentials. Device authentication is required. Only the public project configuration is stored in the project. After a successful cloud sign-in and any required MFA, Bearing keeps the rotating refresh token in this iPhone’s passcode-protected Keychain. It never saves your password or MFA code. Opening Bearing triggers device authentication and reconnects to the server. If offline, retry Unlock Bearing when connected. Account → Sign out clears the saved session. You can also sign out locally from the locked screen. Removing the phone passcode, a revoked session or an expired refresh token can require a fresh sign-in.
+
+Install over the existing app using the same team and bundle ID. Sign in once, force-quit, reopen and confirm that device authentication restores your tasks. Check that sign-out followed by a relaunch returns to the login screen.
 
 Use “Open on this iPhone only” for an isolated device store. It does not merge with the web database. In Account, prepare an export and save it to Files before deleting the app. Exports use the encrypted .bearing format. Keep the passphrase separate from the file. Import into an empty web planner. Previous JSON backups remain unencrypted.
 
