@@ -1,5 +1,8 @@
 import SwiftUI
 import UIKit
+import CryptoKit
+import CommonCrypto
+import Security
 import EventKit
 import LocalAuthentication
 import UserNotifications
@@ -99,7 +102,10 @@ struct Planner: Codable {
 }
 struct Reply: Decodable { var rev: Int?; var data: Planner?; var conflict: Bool? }
 struct Change: Encodable { let expected: Int; let payload: Planner }
-struct Credentials: Decodable { let access_token, refresh_token: String; let expires_in: Int }
+struct AuthFactor: Decodable { let id,status,factor_type:String }
+struct AuthUser: Decodable { let factors:[AuthFactor]? }
+struct Challenge: Decodable { let id:String }
+struct Credentials: Decodable { let user:AuthUser?; let access_token, refresh_token: String; let expires_in: Int }
 enum SyncIssue: Error { case invalid, stale }
 
 @MainActor final class Store: ObservableObject {
@@ -139,6 +145,8 @@ enum SyncIssue: Error { case invalid, stale }
     private let file = URL.documentsDirectory.appending(path:"bearing.json")
     var local: Bool { project.isEmpty }
 
+    @Published var factorID:String?
+    private let transport=URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
     private func post<T: Decodable>(_ path:String, _ bytes:Data, as type:T.Type) async throws -> T {
         guard let url = URL(string:project + path) else { throw SyncIssue.invalid }
         var request = URLRequest(url:url, cachePolicy:.reloadIgnoringLocalCacheData)
@@ -146,10 +154,10 @@ enum SyncIssue: Error { case invalid, stale }
         request.httpBody = bytes
         request.setValue(key,forHTTPHeaderField:"apikey")
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        if path.hasPrefix("/rest"), let auth {
+        if !path.hasPrefix("/auth/v1/token"), let auth {
             request.setValue("Bearer " + auth.access_token,forHTTPHeaderField:"Authorization")
         }
-        let (response,info) = try await URLSession.shared.data(for:request)
+        let (response,info) = try await transport.data(for:request)
         guard (info as? HTTPURLResponse)?.statusCode == 200 else { throw SyncIssue.invalid }
         return try JSONDecoder().decode(T.self,from:response)
     }
@@ -180,11 +188,16 @@ enum SyncIssue: Error { case invalid, stale }
         defer { busy=false }
         do {
             guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock Bearing") else { return }
+            auth=nil;factorID=nil
             self.project=project
             self.key=key
             if !local {
                 guard project.range(of:"^https://[a-z0-9-]+[.]supabase[.]co$", options:.regularExpression) != nil, key.hasPrefix("sb_publishable_") else { throw SyncIssue.invalid }
                 try await token(["email":email,"password":password],kind:"password")
+                if let factor=auth?.user?.factors?.first(where:{$0.status=="verified" && $0.factor_type=="totp"}) {
+                    factorID=factor.id
+                    return
+                }
             }
             let response=try await sync()
             revision=response.rev ?? 0
@@ -192,6 +205,21 @@ enum SyncIssue: Error { case invalid, stale }
             ready=true
             locked=false
         } catch { message="Check device authentication, settings and account access." }
+    }
+    func verify(_ code:String) async {
+        guard !busy, let id=factorID, UUID(uuidString:id) != nil else {return}
+        busy=true
+        defer {busy=false}
+        do {
+            let path="/auth/v1/factors/"+id
+            let challenge=try await post(path+"/challenge",Data("{}".utf8),as:Challenge.self)
+            let body=try JSONEncoder().encode(["challenge_id":challenge.id,"code":code])
+            let result=try await post(path+"/verify",body,as:Credentials.self)
+            auth=result;expires=Date().addingTimeInterval(Double(result.expires_in)-60)
+            let response=try await sync()
+            revision=response.rev ?? 0;planner=response.data ?? Planner()
+            factorID=nil;ready=true;locked=false
+        } catch {message="Verification failed. Try a fresh code or sign in again."}
     }
     func refresh() async {
         guard ready,!busy,!locked,!local else { return }
@@ -238,7 +266,23 @@ enum SyncIssue: Error { case invalid, stale }
         Task { _ = await commit(copy) }
     }
     func signOut(){
-        ready=false;auth=nil;planner=Planner();revision=0
+        guard !busy else {return}
+        let old=auth
+        ready=false;auth=nil;factorID=nil;planner=Planner();revision=0
+        if let old, !local, let url=URL(string:project+"/auth/v1/logout?scope=local") {
+            busy=true
+            Task {
+                defer {busy=false}
+                do {
+                    var request=URLRequest(url:url,timeoutInterval:12)
+                    request.httpMethod="POST"
+                    request.setValue(key,forHTTPHeaderField:"apikey")
+                    request.setValue("Bearer "+old.access_token,forHTTPHeaderField:"Authorization")
+                    let (_,response)=try await transport.data(for:request)
+                    guard let status=(response as? HTTPURLResponse)?.statusCode,(200...299).contains(status) else {throw SyncIssue.invalid}
+                } catch {message="Signed out locally. Server revocation could not be confirmed."}
+            }
+        }
     }
 }
 
@@ -274,25 +318,30 @@ enum SyncIssue: Error { case invalid, stale }
 }
 struct Login: View {
     @EnvironmentObject var store:Store
-    @AppStorage("project") var url="https://tsrgymgvpnbmtedmezkc.supabase.co"
-    @AppStorage("publishable") var api="sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"
+    private let url="https://tsrgymgvpnbmtedmezkc.supabase.co"
+    private let api="sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"
     @AppStorage("email") var email=""
     @State private var password=""
+    @State private var code=""
     var body: some View {
         NavigationStack {
             Form {
+                if store.factorID != nil {
+                    Section("Authenticator") {
+                        SecureField("Six-digit code",text:$code).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        Button("Verify"){let value=code;code="";Task{await store.verify(value)}}.disabled(code.count != 6)
+                        Button("Cancel"){code="";store.signOut()}
+                    }
+                } else {
                 Section("Sync with the web") {
                     TextField("Email",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
                     SecureField("Password",text:$password)
-                    DisclosureGroup("Supabase settings") {
-                        TextField("Project URL",text:$url).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        TextField("Publishable key",text:$api).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    }
                     Button("Sign in"){ Task { await store.start(project:url,key:api,email:email,password:password);password="" } }.disabled(url.isEmpty || password.isEmpty)
                 }
                 Section {
                     Button("Open on this iPhone only"){ Task { await store.start(project:"",key:"",email:"",password:"") } }
                     Text("Local data stays separate from cloud data. Export before deleting the app.").font(.footnote)
+                }
                 }
             }.disabled(store.busy).navigationTitle("Bearing")
         }
@@ -310,6 +359,8 @@ struct Home: View {
     @State private var search=""
     @State private var habit=""
     @State private var exportURL:URL?
+    @State private var passphrase=""
+    @State private var confirmPass=""
     var items:[Int] {
         store.planner.tasks.indices.filter { i in
             let t=store.planner.tasks[i]
@@ -455,20 +506,30 @@ struct Home: View {
             }.searchable(text:$search).navigationTitle("Research").toolbar{Button("Save finding",systemImage:"plus"){addFinding=true}}.refreshable{await store.refresh()}
         }
     }
+    private func clearExport(){
+        if let url=exportURL {try? FileManager.default.removeItem(at:url)}
+        exportURL=nil
+    }
     var settings:some View {
         NavigationStack {
             List {
                 Text(store.local ? "On this iPhone only":"Connected to Supabase")
-                Button("Prepare unencrypted export"){
-                    do {
-                        let url=FileManager.default.temporaryDirectory.appendingPathComponent("Bearing-"+UUID().uuidString+".json")
-                        try JSONEncoder().encode(store.planner).write(to:url,options:.completeFileProtection)
-                        exportURL=url
-                    } catch {store.message="Export failed."}
+                Section("Encrypted backup") {
+                    Text("Use a separate passphrase of at least 12 characters. Store it safely. Restore through Bearing on the web.").font(.footnote)
+                    SecureField("Backup passphrase",text:$passphrase)
+                    SecureField("Repeat passphrase",text:$confirmPass)
+                    Button("Encrypt backup"){
+                        do {
+                            clearExport()
+                            let url=FileManager.default.temporaryDirectory.appendingPathComponent("Bearing-"+UUID().uuidString+".bearing")
+                            try sealBackup(store.planner,password:passphrase).write(to:url,options:[.atomic,.completeFileProtection])
+                            exportURL=url;passphrase="";confirmPass=""
+                        } catch {store.message="Backup failed."}
+                    }.disabled(passphrase.count<12 || passphrase != confirmPass)
+                    if let url=exportURL { ShareLink(item:url);Button("Remove temporary file"){clearExport()} }
                 }
-                if let url=exportURL { ShareLink(item:url) }
                 Button("Sign out",role:.destructive){store.signOut()}
-            }.navigationTitle("Account")
+            }.navigationTitle("Account").onDisappear{clearExport();passphrase="";confirmPass=""}
         }
     }
 }
@@ -755,4 +816,21 @@ struct DayEvents: View {
         .onChange(of:selection){_,_ in reload()}
         .onReceive(NotificationCenter.default.publisher(for:.EKEventStoreChanged)){_ in if !selection.isEmpty {reload()}}
     }
+}
+
+final class NoRedirect:NSObject,URLSessionTaskDelegate {
+    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping (URLRequest?)->Void){completionHandler(nil)}
+}
+private func sealBackup(_ planner:Planner,password:String)throws->Data {
+    var salt=[UInt8](repeating:0,count:16)
+    guard SecRandomCopyBytes(kSecRandomDefault,16,&salt)==errSecSuccess else {throw SyncIssue.invalid}
+    var key=[UInt8](repeating:0,count:32)
+    let phrase=password.precomposedStringWithCanonicalMapping
+    let status=phrase.withCString { ptr in
+        CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2),ptr,phrase.utf8.count,salt,16,CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),600000,&key,32)
+    }
+    guard status==kCCSuccess else {throw SyncIssue.invalid}
+    let sealed=try AES.GCM.seal(JSONEncoder().encode(planner),using:SymmetricKey(data:key))
+    guard let combined=sealed.combined else {throw SyncIssue.invalid}
+    return Data("BEARING1".utf8)+Data(salt)+combined
 }
