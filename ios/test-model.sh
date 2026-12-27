@@ -16,6 +16,26 @@ let data = try JSONEncoder().encode(planner)
 let roundTrip = try JSONDecoder().decode(Planner.self,from:data)
 precondition(roundTrip.tasks[0].area==6 && roundTrip.library[0].location=="p. 2")
 precondition(roundTrip.habits[0].log["2099-01-31"]==true && roundTrip.sessions[0].end==nil)
+var sampleDay=Planner()
+precondition(!sampleDay.capture("   ",area:1,id:"a"))
+precondition(sampleDay.capture("  Payroll  ",area:1,id:"a"))
+precondition(!sampleDay.capture("Duplicate",area:2,id:"a"))
+precondition(sampleDay.tasks[0].name=="Payroll" && sampleDay.tasks[0].area==1)
+sampleDay.tasks[0].time="12:00"
+sampleDay.tasks[0].minutes=45
+sampleDay.tasks[0].repeat=1
+sampleDay.tasks.append(Item(name:"Old",date:"2001-01-01"))
+sampleDay.tasks.append(Item(name:"Later",list:"Inbox"))
+let workload=sampleDay.todayWork()
+precondition(workload.count==2 && workload.minutes==45 && workload.titles==["Payroll","Old"])
+var moved=sampleDay
+precondition(moved.moveToTomorrow(0))
+precondition(moved.tasks[0].time=="12:00" && moved.todayWork().count==1)
+sampleDay.complete(0)
+sampleDay.complete(0)
+precondition(sampleDay.tasks.count==4 && sampleDay.tasks[0].nextId==sampleDay.tasks[3].id)
+precondition(sampleDay.todayWork().count==1 && sampleDay.todayWork().minutes==0)
+print("Quick capture, workload, rescheduling and repeat completion passed.")
 print("Planner data, recurring tasks and deadline checks passed.")
 SWIFT
 if [[ "$(uname -s)" == Darwin ]] && command -v node >/dev/null; then

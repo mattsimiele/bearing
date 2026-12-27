@@ -27,3 +27,11 @@ After unlocking Bearing, tap the bell on Tasks, then Send test in 10 seconds. Al
 Install this version before editing timed tasks. An older app may drop time fields when it saves. Use Day or Waiting and enable Schedule a time. Start times follow the device’s local clock. A missed time stays on its original date as the task rolls forward. Repeat times carry to the next task on completion. Use the bell to opt into start alerts. Refresh on the phone after web edits to update the next 56 pending alerts.
 
 To see a Google calendar in Today, enable your Google account in iPhone Settings → Apps → Calendar → Calendar Accounts. Tap Show a Google or Apple calendar and grant calendar access, then choose one calendar. Bearing reads events locally for today. It does not save them in the planner. Swipe left on a scheduled task and tap Google Calendar to share its title and interval with Google for review. Saving the draft creates a separate event. Later changes do not sync.
+
+## Quick capture and Today widgets
+
+Type into Quick add on Tasks and press Return. It saves for today using the selected business, or Unsorted when All is selected. Use the toolbar + for time, duration, repeat and other details.
+
+Open Bearing once after installing, then add Bearing Today from the iPhone widget gallery. Small shows the unfinished count and scheduled minutes. Medium adds up to three titles. Tap + to capture. The timestamp reflects the last update from the app. Refresh Bearing after web changes and each morning. iOS controls widget refresh timing. Widget titles are visible to anyone viewing your unlocked Home Screen. The extension receives a separate device-only Keychain snapshot, never the session.
+
+Under the bell, enable Notify at start and schedule a timed task a few minutes ahead. Hold its alert. Snooze schedules another alert in 15 minutes. Complete and Tomorrow open Bearing and require unlock. Tomorrow keeps the time and original deadline. Task names are hidden by default. The generic 10-second test alert has no task actions.

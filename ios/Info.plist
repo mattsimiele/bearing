@@ -2,6 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BearingWidgetGroup</key>
+	<string>$(AppIdentifierPrefix)net.simiele.bearing.widget-data</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>net.simiele.bearing</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>bearing</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show today's events from a calendar you choose on this iPhone.</string>
 </dict>

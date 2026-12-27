@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import UIKit
 import CryptoKit
 import CommonCrypto
@@ -100,6 +101,41 @@ struct Planner: Codable {
     var sessions = [Session]()
     var notes = [String:String]()
 }
+extension Planner {
+    mutating func capture(_ title:String, area:Int, id:String) -> Bool {
+        let name=title.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !name.isEmpty, !tasks.contains(where:{$0.id==id}) else {return false}
+        tasks.append(Item(name:name,area:area,date:stamp(),id:id))
+        return true
+    }
+
+    func todayWork() -> (count:Int, minutes:Int, titles:[String]) {
+        let day=stamp()
+        let open=tasks.filter{$0.done==nil && ["Day","Waiting"].contains($0.list) && ($0.date ?? "")<=day}
+        func rank(_ t:Item) -> String {
+            let priority=t.first==true || (!(t.due ?? "").isEmpty && (t.due ?? "")<=day)
+            return (priority ? "0":"1")+(t.date==day ? t.time ?? "~" : "~")
+        }
+        let titles=open.sorted{rank($0)<rank($1)}.prefix(3).map{String(decoding:$0.name.utf8.prefix(160),as:UTF8.self)}
+        return (open.count,open.reduce(0){$0+($1.startTime==nil ? 0:$1.length)},titles)
+    }
+
+    mutating func complete(_ i:Int) {
+        guard tasks[i].done==nil else {return}
+        if let next=tasks[i].successor(){tasks[i].nextId=next.id;tasks.append(next)}
+        tasks[i].done=stamp()
+    }
+
+    mutating func moveToTomorrow(_ i:Int) -> Bool {
+        guard tasks[i].done==nil else {return false}
+        var item=tasks[i]
+        item.date=stamp(cal.date(byAdding:.day,value:1,to:Date())!)
+        guard item.startTime != nil else {return false}
+        item.modified=true
+        tasks[i]=item
+        return true
+    }
+}
 struct Reply: Decodable { var rev: Int?; var data: Planner?; var conflict: Bool? }
 struct Change: Encodable { let expected: Int; let payload: Planner }
 struct AuthFactor: Decodable { let id,status,factor_type:String }
@@ -157,7 +193,17 @@ private enum DeviceSession {
 }
 
 @MainActor final class Store: ObservableObject {
-    @Published var planner = Planner() { didSet { updateAlerts() } }
+    @Published var captureRequested=false
+    @Published var planner = Planner() {
+        didSet {
+            let work=planner.todayWork()
+            let snapshot=Workload(updated:Date(),remaining:work.count,minutes:work.minutes,titles:work.titles)
+            if !WidgetCache.write(ready ? snapshot : nil) {message="Could not update the Today widget."}
+            WidgetCenter.shared.reloadTimelines(ofKind:"BearingToday")
+            if !ready {captureRequested=false}
+            updateAlerts()
+        }
+    }
     private var pending:Task<Void,Never>?
     func updateAlerts() {
         pending?.cancel()
@@ -168,12 +214,27 @@ private enum DeviceSession {
             let center=UNUserNotificationCenter.current()
             let ids=(0..<56).map{"scheduled.\($0)"}
             center.removePendingNotificationRequests(withIdentifiers:ids)
-            guard UserDefaults.standard.bool(forKey:"taskAlerts") else {return}
-            let starts=planner.tasks.filter{$0.done==nil}.compactMap{$0.startTime}.filter{$0>Date()}.sorted()
-            for (i,start) in starts.prefix(ids.count).enumerated() {
-                if Task.isCancelled {return}
+            let enabled=UserDefaults.standard.bool(forKey:"taskAlerts")
+            let timed=planner.tasks.filter{$0.done==nil && $0.startTime != nil}
+            let valid=Set(timed.map{$0.alertKey})
+            let requests=await center.pendingNotificationRequests()
+            let delivered=await center.deliveredNotifications()
+            guard !Task.isCancelled else {return}
+            func obsolete(_ request:UNNotificationRequest) -> Bool {
+                guard request.content.categoryIdentifier=="bearing.task" else {return false}
+                return !enabled || !valid.contains(request.content.userInfo["key"] as? String ?? "")
+            }
+            center.removePendingNotificationRequests(withIdentifiers:requests.filter(obsolete).map{$0.identifier})
+            center.removeDeliveredNotifications(withIdentifiers:delivered.map{$0.request}.filter(obsolete).map{$0.identifier})
+            guard enabled else {return}
+            let starts=timed.filter{$0.startTime! > Date()}.sorted{$0.startTime! < $1.startTime!}
+            let snoozed=requests.filter{$0.identifier.hasPrefix("snooze.") && !obsolete($0)}.count
+            for (i,item) in starts.prefix(max(0,ids.count-snoozed)).enumerated() {
+                guard !Task.isCancelled,let start=item.startTime else {return}
                 let content=UNMutableNotificationContent()
-                content.title="Bearing"; content.body="A scheduled task starts now."; content.sound = .default
+                content.categoryIdentifier="bearing.task"
+                content.userInfo=["key":item.alertKey]
+                content.title="Bearing"; content.body=UserDefaults.standard.bool(forKey:"showAlertTitles") ? String(item.name.prefix(100)) : "A scheduled task starts now."; content.sound = .default
                 let parts=cal.dateComponents([.year,.month,.day,.hour,.minute],from:start)
                 let trigger=UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
                 do {try await center.add(UNNotificationRequest(identifier:ids[i],content:content,trigger:trigger))}
@@ -226,8 +287,8 @@ private enum DeviceSession {
     }
     private func finish(_ response:Reply,started:Int){
         revision=response.rev ?? 0
-        planner=response.data ?? Planner()
         factorID=nil;ready=true
+        planner=response.data ?? Planner()
         locked=backgrounded || started != generation
         if locked {shouldUnlock=true}
     }
@@ -397,11 +458,10 @@ private enum DeviceSession {
                 copy.tasks.remove(at:j)
             }
             item.nextId=nil;item.done=nil
+            copy.tasks[index]=item
         } else {
-            if let next=item.successor(){ item.nextId=next.id;copy.tasks.append(next) }
-            item.done=stamp()
+            copy.complete(index)
         }
-        copy.tasks[index]=item
         Task { _ = await commit(copy) }
     }
     func signOut(){
@@ -430,6 +490,10 @@ private enum DeviceSession {
     @StateObject private var store=Store()
     @State private var confirmSignOut=false
     @Environment(\.scenePhase) private var phase
+    private var pendingAction:AlertAction? {
+        guard phase == .active,store.ready,!store.locked,!store.busy else {return nil}
+        return notificationDelegate.actions.first
+    }
     var body: some Scene {
         WindowGroup {
             Group {
@@ -452,6 +516,28 @@ private enum DeviceSession {
             .preferredColorScheme(.dark)
             .tint(Color(red:0.58,green:0.78,blue:1))
             .privacySensitive()
+            .onChange(of:store.ready){_,ready in
+                if !ready {notificationDelegate.actions.removeAll()}
+            }
+            .onChange(of:pendingAction,initial:true){_,action in
+                guard let action else {return}
+                notificationDelegate.actions.removeFirst()
+                let matches=store.planner.tasks.indices.filter{
+                    let item=store.planner.tasks[$0]
+                    return item.done==nil && item.alertKey==action.key
+                }
+                guard matches.count==1,let i=matches.first else {
+                    store.message="Task changed or duplicated. Check your list before updating."
+                    return
+                }
+                var value=store.planner
+                if action.action=="complete" {value.complete(i)}
+                else if !value.moveToTomorrow(i) {store.message="Choose a valid time in the task editor.";return}
+                Task { _ = await store.commit(value) }
+            }
+            .onOpenURL { url in
+                if url.scheme=="bearing" && url.host=="capture" {store.captureRequested=true}
+            }
             .onChange(of:phase,initial:true){_,next in store.phaseChanged(next)}
             .alert("Bearing",isPresented:Binding(get:{!store.message.isEmpty},set:{if !$0 {store.message=""}})) { Button("OK"){} } message:{Text(store.message)}
         }
@@ -538,6 +624,7 @@ struct Home: View {
         TabView {
             NavigationStack {
                 List {
+                    QuickCapture(area:filter==0 ? 5:filter)
                     Picker("Business",selection:$filter){
                         Text("All").tag(0);Text(areas[1]).tag(1);Text(areas[2]).tag(2)
                     }.pickerStyle(.segmented)
@@ -593,6 +680,13 @@ struct Home: View {
             settings.tabItem{Label("Account",systemImage:"person.crop.circle")}
         }
         .disabled(store.busy)
+        .sheet(isPresented:$store.captureRequested){
+            NavigationStack {
+                Form { QuickCapture(area:5,modal:true) }
+                    .navigationTitle("Quick add")
+                    .toolbar{Button("Cancel"){store.captureRequested=false}}
+            }.presentationDetents([.medium])
+        }
         .sheet(isPresented:$adding){ Capture() }
         .sheet(item:$editing){ value in Capture(index:value.id,existing:store.planner.tasks[value.id]) }
         .sheet(isPresented:$addFinding){ NewFinding() }
@@ -685,6 +779,38 @@ struct Home: View {
         }
     }
 }
+struct QuickCapture: View {
+    @EnvironmentObject var store:Store
+    let area:Int
+    var modal=false
+    @State private var title=""
+    @State private var draftID=UUID().uuidString
+    @FocusState private var focused:Bool
+
+    func save() {
+        guard !store.busy else {return}
+        var value=store.planner
+        guard value.capture(title,area:area,id:draftID) else {return}
+        Task {
+            if await store.commit(value) {
+                title=""
+                draftID=UUID().uuidString
+                if modal {store.captureRequested=false}
+            }
+        }
+    }
+
+    var body:some View {
+        HStack {
+            TextField("Quick add for today",text:$title)
+                .focused($focused).submitLabel(.done).onSubmit{save()}
+            Button(action:save){Image(systemName:"arrow.up.circle.fill").font(.title2)}
+                .buttonStyle(.borderless).accessibilityLabel("Save for today")
+                .disabled(title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.busy)
+        }.disabled(store.busy).onAppear{if modal {focused=true}}
+    }
+}
+
 struct Capture: View {
     @EnvironmentObject var store:Store
     @Environment(\.dismiss) var dismiss
@@ -751,16 +877,62 @@ struct Capture: View {
                     item.time=useTime ? String(format:"%02d:%02d",cal.component(.hour,from:clock),cal.component(.minute,from:clock)) : nil
                     item.minutes=useTime ? length : nil
                     if useTime && item.startTime==nil {store.message="Choose a valid local time.";return}
-                    if let index {p.tasks[index]=item} else {p.tasks.append(item)}
+                    if let index {p.tasks[index]=item} else {item.id=UUID().uuidString;p.tasks.append(item)}
                     Task{if await store.commit(p){dismiss()}}
                 }.disabled(title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.busy)
             }.navigationTitle(index==nil ? "New task":"Edit task").toolbar{Button("Cancel"){dismiss()}}
         }
     }
 }
-final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+extension Item {
+    // Include occurrence and schedule so a stale alert cannot mutate a moved task.
+    var alertKey:String {
+        let fields=[id ?? "",name,String(area),list,date ?? "",time ?? "",due ?? "",String(self.repeat ?? 0)]
+        let bytes=(try? JSONEncoder().encode(fields)) ?? Data()
+        return Data(SHA256.hash(data:bytes)).base64EncodedString()
+    }
+}
+
+struct AlertAction:Equatable {
+    let key:String
+    let action:String
+}
+
+final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, ObservableObject {
+    @Published var actions=[AlertAction]()
+
+    func userNotificationCenter(_ center:UNUserNotificationCenter,didReceive response:UNNotificationResponse,
+                                withCompletionHandler completionHandler:@escaping ()->Void) {
+        let content=response.notification.request.content
+        let action=response.actionIdentifier
+        guard content.categoryIdentifier=="bearing.task",let key=content.userInfo["key"] as? String,
+              UserDefaults.standard.bool(forKey:"taskAlerts") else {completionHandler();return}
+        if action=="snooze" {
+            let trigger=UNTimeIntervalNotificationTrigger(timeInterval:900,repeats:false)
+            center.add(UNNotificationRequest(identifier:"snooze."+key,content:content,trigger:trigger)){ error in
+                if error != nil {
+                    let failure=UNMutableNotificationContent()
+                    failure.title="Bearing";failure.body="Could not snooze. Open Bearing to check your task."
+                    center.add(UNNotificationRequest(identifier:"snoozeError",content:failure,trigger:nil)){_ in completionHandler()}
+                } else {completionHandler()}
+            }
+        } else {
+            DispatchQueue.main.async {
+                if ["complete","tomorrow"].contains(action) {self.actions.append(AlertAction(key:key,action:action))}
+                completionHandler()
+            }
+        }
+    }
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        let actions=[
+            UNNotificationAction(identifier:"complete",title:"Complete",options:[.authenticationRequired,.foreground]),
+            UNNotificationAction(identifier:"snooze",title:"Snooze 15 min",options:[.authenticationRequired]),
+            UNNotificationAction(identifier:"tomorrow",title:"Tomorrow, same time",options:[.authenticationRequired,.foreground])
+        ]
+        let category=UNNotificationCategory(identifier:"bearing.task",actions:actions,intentIdentifiers:[],options:[])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
         return true
     }
 
@@ -772,6 +944,7 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
 
 struct Reminders: View {
     @EnvironmentObject var store:Store
+    @AppStorage("showAlertTitles") private var showAlertTitles=false
     @AppStorage("taskAlerts") private var taskAlerts=false
     @AppStorage("morning") private var morning = 480
     @AppStorage("evening") private var evening = 1200
@@ -852,7 +1025,11 @@ struct Reminders: View {
                                 store.updateAlerts()
                             }
                         }
-                    Text("The next 56 starts are scheduled on this phone. Refresh after web edits.").font(.footnote)
+                    if taskAlerts {
+                        Toggle("Show task names in new alerts",isOn:$showAlertTitles)
+                            .onChange(of:showAlertTitles){_,_ in store.updateAlerts()}
+                    }
+                    Text("Hold an alert to complete, snooze 15 minutes or move to tomorrow. Up to 56 starts and snoozes are scheduled locally. Refresh after web edits.").font(.footnote)
                 }
                 Section("Daily reminders") {
                     DatePicker("Morning",selection:time($morning),displayedComponents:.hourAndMinute)
