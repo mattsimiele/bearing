@@ -10,3 +10,17 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 .github/security.py
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify web authentication, browser policy and backup checks
+        working-directory: .github/web
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          mkdir -p web
+          cp ../../index.html web/
+          node tests/cloud.mjs
+          node tests/security.mjs
+          node tests/recovery.mjs

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; manifest-src 'self'; connect-src https://www.googleapis.com/calendar/v3/freeBusy https://accounts.google.com/gsi/ https://tsrgymgvpnbmtedmezkc.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101822"><title>Bearing · Personal planner</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0SV+1VHvjIdrsDiA0WyDITYD5CC16afLIns1OgmFKcw=' 'sha256-15qTUwaVcSLMgb/kvb/xjipM/rEu1lE0arkLdXr2b4g=' 'sha256-xTzKMaKL72rSotxlO5y24zeLaUcwWWHrvX49Z9sYwRo=' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; manifest-src 'self'; connect-src https://www.googleapis.com/calendar/v3/freeBusy https://accounts.google.com/gsi/ https://tsrgymgvpnbmtedmezkc.supabase.co; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101822"><title>Bearing · Personal planner</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1120px;background:#101822;color:#f3f5fc;padding:0 4% 32px;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--green:#94c7ff;--edge:#2a303a}
 header,nav,.line,.week,form,.row,.habit,.metrics{display:flex;align-items:center;gap:10px}header{padding:18px 0;border-bottom:1px solid var(--edge)}header b{font-size:22px;letter-spacing:-1px;margin-right:auto}button,input,select,textarea{min-width:0;border:0;border-radius:10px;background:#242b36;font:inherit;color:inherit;padding:10px}button,select{cursor:pointer}button:hover{filter:brightness(1.25)}nav button,.week button{background:none;color:#afb9ca}nav .on{background:#1b3332;color:var(--green)}h1{letter-spacing:-1.5px;margin:0;font-size:clamp(29px,4vw,42px)}h2{font-size:18px;margin:0;letter-spacing:-.5px}small,p,footer{color:#a4afbf;font-size:13px}small{display:block}p{margin:5px 0 12px}.line{justify-content:space-between}.hero{margin:24px 0 16px}.label{font-size:11px;letter-spacing:1.7px;color:var(--green);font-weight:700}.ring{width:77px;aspect-ratio:1;flex:none;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#101822 57%,transparent 59%),conic-gradient(var(--green) var(--p),#252c36 0);font-weight:bold}
@@ -98,12 +98,14 @@ body[data-look] button.primary,body[data-look] .week button.on,body[data-look] b
 body[data-look] .businessFilter button[aria-pressed=true]{color:var(--green)!important;background:transparent!important}
 body[data-look] #agenda button{color:var(--green);background:transparent;padding:10px 0}
 body[data-look] .row small.slot{color:var(--green)!important}
+
+#idleGate::backdrop{background:#101822}dialog code{white-space:normal}
 </style>
 <style>[hidden]{display:none!important}body:has(#gate){padding:0;display:grid;place-items:center;min-height:100dvh}#signin{width:min(90vw,400px);display:grid;padding:28px;gap:14px}#signin input{background:var(--field);padding:14px}#loginError{color:#ffba8f}#localBadge{margin:10px}</style>
-<div id=gate><form id=signin><h1>Bearing</h1><small id=hint>Sign in to your private planner.</small><input id=email type=email required autocomplete=username placeholder="Email"><input type=password required autocomplete=current-password id=password placeholder="Password"><input type=password id=again hidden placeholder="Confirm passphrase"><button class=primary>Sign in</button><button type=button id=recovery hidden>Set or reset password</button><small id=loginError role=alert></small></form></div>
+<script>if(location.protocol==='http:'&&location.hostname==='bearing.simiele.net'){location.replace('https://bearing.simiele.net/')}</script><div id=gate><form id=signin><h1>Bearing</h1><small id=hint>Sign in to your private planner.</small><input id=email type=email required autocomplete=username placeholder="Email"><input type=password required autocomplete=current-password id=password placeholder="Password"><input type=password id=again hidden placeholder="Confirm passphrase"><button class=primary>Sign in</button><button type=button id=recovery hidden>Set or reset password</button><small id=loginError role=alert></small></form></div>
 <div id=shell hidden><header><div class=brand><svg width="30" height="30" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" stroke="#94c7ff" stroke-width="2.4"/><path d="M6 26L13 13L26 6L19 19Z" stroke="none" fill="#ffb458"/><circle cx="16" cy="16" r="2.6" fill="#101822" stroke="none"/></svg><b>Bearing</b></div><nav id=tabs></nav><div id=shops></div></header>
 <nav id=phone></nav>
-<div id=appearance><select id=look aria-label="Dashboard style" onchange="setLook(this.value);history.replaceState(null,'',location.pathname)"><option value=bearing>Bearing</option><option value=ink>Graphite</option><option value=paper>Editorial</option><option value=blue>Blueprint</option><option value=original>Original</option></select><div id=sync role=status>Connecting…</div></div><main id="app"></main><footer><button onclick="backup()">Export my data</button> <button onclick="$('restore').click()">Import backup</button><input id=restore hidden type=file accept=".json" onchange="importBackup(this)"><button id=lock onclick="signOut()">Lock</button><small id=localBadge></small></footer></div>
+<div id=appearance><select id=look aria-label="Dashboard style" data-change="32"><option value=bearing>Bearing</option><option value=ink>Graphite</option><option value=paper>Editorial</option><option value=blue>Blueprint</option><option value=original>Original</option></select><div id=sync role=status>Connecting…</div></div><main id="app"></main><footer><button data-click="33">Encrypted backup</button> <button data-click="34">Import backup</button><input id=restore hidden type=file accept=".json,.bearing" data-change="35"><button id=mfa hidden data-click="36">Set up authenticator</button><button id=lock data-click="37">Lock</button><small id=localBadge></small></footer></div>
 <script>
 const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],area=['Admin','The Curd Nerd','The Wedge','Personal','Work','Unsorted','Both businesses'],color=['#beabff','#ffd085','#83caff','#94c7ff','#f1a5c4','#afb8ca','#94c7ff']
 const lists=['Week','Inbox','Later','Waiting','Review'],dest=[...days,'Inbox','Later','Waiting']
@@ -122,12 +124,7 @@ async function load(){
  const r=await res.json()
  if(r.data)checkData(r.data);data=r.data||data;rev=r.rev;({tasks,library}=data);loaded=true
  sync.textContent='Synced';render()
- }catch{sync.innerHTML='Could not load. <button onclick="location.reload()">Retry</button>'}
-}
-function backup(){
- if(!loaded)return
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='Bearing-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }catch{sync.innerHTML='Could not load. <button data-click="0">Retry</button>'}
 }
 async function save(){
  dirty=true
@@ -143,7 +140,7 @@ async function save(){
  sync.textContent='Saved'
  }catch(e){
  dirty=true;sync.className='bad'
- sync.innerHTML=(locked?'Changed elsewhere. Export unsaved edits before reloading.':e.message==='413'?'Storage limit reached. Shorten the archive.':'Unsaved. <button onclick="save()">Retry</button>')+' <button onclick="backup()">Export</button> <button onclick="location.reload()">Reload</button>'
+ sync.innerHTML=(locked?'Changed elsewhere. Export unsaved edits before reloading.':e.message==='413'?'Storage limit reached. Shorten the archive.':'Unsaved. <button data-click="1">Retry</button>')+' <button data-click="2">Export</button> <button data-click="3">Reload</button>'
  }finally{busy=false}
 }
 window.onbeforeunload=e=>{if(dirty||busy){e.preventDefault();e.returnValue=true}}
@@ -217,7 +214,7 @@ function completeTask(i){
 let business=0
 function belongs(t,b){return !b||t.area===b||t.area===6}
 function businessFilter(){
- return `<div class=businessFilter>${['All',area[1],area[2]].map((label,b)=>`<button aria-pressed="${business===b}" onclick="business=${b};render()">${label}</button>`).join('')}</div>`
+ return `<div class=businessFilter>${['All',area[1],area[2]].map((label,b)=>`<button aria-pressed="${business===b}" data-click="4" data-num="${b}">${label}</button>`).join('')}</div>`
 }
 
 const timeOK=v=>typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
@@ -258,8 +255,8 @@ function disconnectCalendar(){
  if($('agenda'))$('agenda').innerHTML=calendarPanel()
 }
 function calendarPanel(){
- if(!googleAccess)return '<button type=button onclick="setupCalendar()">Check Google Calendar availability</button>'
- return '<div class=line><b>Google Calendar · Busy</b><button onclick="checkCalendar()">Refresh</button><button onclick="disconnectCalendar()">Disconnect</button></div><div id=blocks></div>'
+ if(!googleAccess)return '<button type=button data-click="5">Check Google Calendar availability</button>'
+ return '<div class=line><b>Google Calendar · Busy</b><button data-click="6">Refresh</button><button data-click="7">Disconnect</button></div><div id=blocks></div>'
 }
 function setupCalendar(){
  const modal=document.createElement('dialog')
@@ -337,7 +334,7 @@ function edit(i){
 }
 function row(t){
  const i=tasks.indexOf(t)
- return `<div class=row><button class="box ${t.done?'checked':''}" aria-label="Toggle completion" aria-pressed="${!!t.done}" onclick="completeTask(${i})">${t.done?'✓':''}</button><button class=task onclick="edit(${i})">${t.done?'<del>'+esc(t.name)+'</del>':esc(t.name)}${taskTime(t)}<small style="color:${color[t.area]}">${t.area===6?'The Curd Nerd + The Wedge':area[t.area]}${t.list==='Waiting'?' · Follow up '+(t.date||''):''}</small>${t.repeat?`<small>${patterns[t.repeat]}${t.done&&tasks.find(x=>x.id&&x.id===t.nextId)?' · Next '+tasks.find(x=>x.id===t.nextId).date:''}</small>`:''}${!t.done&&when(t)===today&&t.date<today?'<small>Carried from '+t.date+'</small>':''}${t.due?'<small style="color:#ffbc95">Due '+t.due+'</small>':''}</button>${t.ref!=null?`<button onclick="query=library[${t.ref}].title;series=kind='';saved=false;go(5)">Source</button>`:''}<button aria-label="Edit task" onclick="edit(${i})">•••</button></div>`
+ return `<div class=row><button class="box ${t.done?'checked':''}" aria-label="Toggle completion" aria-pressed="${!!t.done}" data-click="8" data-num="${i}">${t.done?'✓':''}</button><button class=task data-click="9" data-num="${i}">${t.done?'<del>'+esc(t.name)+'</del>':esc(t.name)}${taskTime(t)}<small style="color:${color[t.area]}">${t.area===6?'The Curd Nerd + The Wedge':area[t.area]}${t.list==='Waiting'?' · Follow up '+(t.date||''):''}</small>${t.repeat?`<small>${patterns[t.repeat]}${t.done&&tasks.find(x=>x.id&&x.id===t.nextId)?' · Next '+tasks.find(x=>x.id===t.nextId).date:''}</small>`:''}${!t.done&&when(t)===today&&t.date<today?'<small>Carried from '+t.date+'</small>':''}${t.due?'<small style="color:#ffbc95">Due '+t.due+'</small>':''}</button>${t.ref!=null?`<button data-click="10" data-num="${t.ref}">Source</button>`:''}<button aria-label="Edit task" data-click="11" data-num="${i}">•••</button></div>`
 }
 function toggle(i){
  let active=data.sessions.find(s=>!s.end),now=Date.now()
@@ -368,20 +365,20 @@ function tick(){
 setInterval(tick,1000)
 function briefing(){
  let open=daily(today).filter(t=>!t.done).sort((a,b)=>Number(!!b.first)-Number(!!a.first))
- return `<section><div class=line><h2>Daily briefing</h2><small>Today</small></div><div class=switch><button class="${!pm?'primary':''}" onclick="pm=false;this.closest('section').outerHTML=briefing()">Morning</button><button class="${pm?'primary':''}" onclick="pm=true;this.closest('section').outerHTML=briefing()">Evening</button></div><p>${pm?daily(today).length-open.length+' completed. '+open.length+' roll into tomorrow unless rescheduled.':open.length+' open today. '+(open.length?'Start with '+esc(open[0].name)+'. ':'')+pending('Inbox').length+' in your inbox.'}</p></section>`
+ return `<section><div class=line><h2>Daily briefing</h2><small>Today</small></div><div class=switch><button class="${!pm?'primary':''}" data-click="12">Morning</button><button class="${pm?'primary':''}" data-click="13">Evening</button></div><p>${pm?daily(today).length-open.length+' completed. '+open.length+' roll into tomorrow unless rescheduled.':open.length+' open today. '+(open.length?'Start with '+esc(open[0].name)+'. ':'')+pending('Inbox').length+' in your inbox.'}</p></section>`
 }
 function habitPanel(){
  const dates=week(day),active=data.habits.filter(h=>!h.archived)
  const finished=active.filter(h=>h.log[today]).length
  return `<section id=habits>
- <div class=line><h2>Habits</h2><button id=newHabit onclick="habitEditor()">+ Habit</button></div>
+ <div class=line><h2>Habits</h2><button id=newHabit data-click="14">+ Habit</button></div>
  <p>${finished} of ${active.length} done today · Week of ${dates[0]}</p>
  ${data.habits.map((h,i)=>h.archived?'':`
  <div class=habit>
- <button class=habitTitle aria-label="Edit ${esc(h.name)}" onclick="habitEditor(${i})">${esc(h.name)} <small>${dates.filter(d=>h.log[d]).length} of 7 days · Edit</small></button>
- <div class=habitDays>${dates.map((d,j)=>`<button aria-label="${esc(h.name)}, ${d}" aria-pressed="${!!h.log[d]}" class="${h.log[d]?'checked':''} ${d===today?'currentDay':''}" ${d>today?'disabled':''} onclick="markHabit(${i},'${d}')"><span>${days[j].slice(0,2)}</span><b>${h.log[d]?'✓':+d.slice(-2)}</b></button>`).join('')}</div></div>`).join('')}
+ <button class=habitTitle aria-label="Edit ${esc(h.name)}" data-click="15" data-num="${i}">${esc(h.name)} <small>${dates.filter(d=>h.log[d]).length} of 7 days · Edit</small></button>
+ <div class=habitDays>${dates.map((d,j)=>`<button aria-label="${esc(h.name)}, ${d}" aria-pressed="${!!h.log[d]}" class="${h.log[d]?'checked':''} ${d===today?'currentDay':''}" ${d>today?'disabled':''} data-click="16" data-num="${i}" data-date="${d}"><span>${days[j].slice(0,2)}</span><b>${h.log[d]?'✓':+d.slice(-2)}</b></button>`).join('')}</div></div>`).join('')}
  ${!active.length?'<p>Add a habit to start tracking.</p>':''}
- ${data.habits.some(h=>h.archived)?`<details><summary>Archived habits</summary>${data.habits.map((h,i)=>h.archived?`<div class="line row"><span>${esc(h.name)}</span><button onclick="data.habits[${i}].archived=false;updateHabits()">Restore</button></div>`:'').join('')}</details>`:''}
+ ${data.habits.some(h=>h.archived)?`<details><summary>Archived habits</summary>${data.habits.map((h,i)=>h.archived?`<div class="line row"><span>${esc(h.name)}</span><button data-click="17" data-num="${i}">Restore</button></div>`:'').join('')}</details>`:''}
  </section>`
 }
 function updateHabits(){
@@ -433,7 +430,7 @@ function switchView(b=false,filter=0){
 }
 function mobileLists(){
  const modal=document.createElement('dialog')
- modal.innerHTML='<h2>Lists</h2>'+[1,2,3].map(i=>`<button onclick="this.closest('dialog').close();go(${i})">${lists[i]} · ${pending(lists[i]).length}</button>`).join('')+'<button onclick="this.closest(\'dialog\').close();switchView(true)">Businesses</button><button onclick="this.closest(\'dialog\').close()">Close</button>'
+ modal.innerHTML='<h2>Lists</h2>'+[1,2,3].map(i=>`<button data-click="18" data-num="${i}">${lists[i]} · ${pending(lists[i]).length}</button>`).join('')+'<button data-click="19">Businesses</button><button data-click="20">Close</button>'
  modal.onclose=()=>modal.remove();document.body.append(modal);modal.showModal()
 }
 function quick(){
@@ -441,9 +438,9 @@ function quick(){
  const el=$('capture').elements[0];el.focus();el.scrollIntoView?.({block:'center'})
 }
 function navLayout(){
- tabs.innerHTML=lists.map((l,i)=>`<button class="${page===i&&!(i===0&&board)?'on':''}" onclick="${i?'go('+i+')':'switchView()'}">${glyph(i)}${i===0?'Today':l}<small>${pending(l).length||''}</small></button>`).join('')
- $('shops').innerHTML=`<button class="${!page&&board?'on':''}" onclick="switchView(true)">${glyph(7)}Businesses</button>`+[1,2].map(i=>`<button onclick="switchView(true,${i})"><i style="background:${color[i]}"></i>${area[i]}</button>`).join('')
- $('phone').innerHTML=['Today','Lists','Add','Radar','Review'].map((name,i)=>`<button aria-label="${name}" class="${[0,-1,-2,5,4][i]===page||i===1&&page>0&&page<4?'on':''}" onclick="${['switchView()','mobileLists()','quick()','go(5)','go(4)'][i]}">${glyph([0,1,6,5,4][i])}${i===2?'':name}</button>`).join('')
+ tabs.innerHTML=lists.map((l,i)=>`<button class="${page===i&&!(i===0&&board)?'on':''}" data-click="21" data-num="${i}">${glyph(i)}${i===0?'Today':l}<small>${pending(l).length||''}</small></button>`).join('')
+ $('shops').innerHTML=`<button class="${!page&&board?'on':''}" data-click="22">${glyph(7)}Businesses</button>`+[1,2].map(i=>`<button data-click="23" data-num="${i}"><i style="background:${color[i]}"></i>${area[i]}</button>`).join('')
+ $('phone').innerHTML=['Today','Lists','Add','Radar','Review'].map((name,i)=>`<button aria-label="${name}" class="${[0,-1,-2,5,4][i]===page||i===1&&page>0&&page<4?'on':''}" data-click="24" data-num="${i}">${glyph([0,1,6,5,4][i])}${i===2?'':name}</button>`).join('')
 }
 function chart(){
  const counts=Array.from({length:14},(_,i)=>tasks.filter(t=>t.done===add(today,i-13)).length)
@@ -453,7 +450,7 @@ function chart(){
 }
 function timers(i){
  const active=data.sessions.some(s=>s.i===i&&!s.end)
- return `<div class="timer line"><span style="color:${color[i+1]}">${area[i+1]}</span><b id=clock${i}></b><button class="${active?'primary':''}" onclick="toggle(${i})">${active?'Stop':'Start'}</button></div>`
+ return `<div class="timer line"><span style="color:${color[i+1]}">${area[i+1]}</span><b id=clock${i}></b><button class="${active?'primary':''}" data-click="25" data-num="${i}">${active?'Stop':'Start'}</button></div>`
 }
 function group(label,items){
  return items.length?`<h2 class=group>${label}</h2>${items.map(row).join('')}`:''
@@ -462,7 +459,7 @@ function taskList(rows){
  rows=[...rows].sort((a,b)=>((a.date>=today&&a.time)||'99:99').localeCompare((b.date>=today&&b.time)||'99:99','en',{numeric:true}))
  const todo=rows.filter(t=>!t.done),finished=rows.filter(t=>t.done)
  if(!page&&board)return `${group('Both businesses',rows.filter(t=>t.area===6))}
- <div class=boards>${[1,2].filter(i=>!business||i===business).map(i=>`<section>${timers(i-1)}${rows.filter(t=>t.area===i).map(row).join('')||'<p>No separate tasks scheduled.</p>'}<button onclick="quick();$('capture').elements[2].value='${i}'">+ Add task</button></section>`).join('')}</div>
+ <div class=boards>${[1,2].filter(i=>!business||i===business).map(i=>`<section>${timers(i-1)}${rows.filter(t=>t.area===i).map(row).join('')||'<p>No separate tasks scheduled.</p>'}<button data-click="26" data-num="${i}">+ Add task</button></section>`).join('')}</div>
  ${group('Other tasks',rows.filter(t=>![1,2,6].includes(t.area)))}`
  if(!rows.length)return '<p class=empty>All clear. Add a task above.</p>'
  if(page)return rows.map(row).join('')
@@ -471,7 +468,7 @@ function taskList(rows){
 }
 function radarCard(){
  const found=library.filter(x=>x.series===radar)
- return `<button class=radar onclick="series=radar;query=kind='';saved=false;go(5)"><span class=label>PNT WEEKLY RADAR</span><strong>${found.length?found.length+' saved result'+(found.length===1?'':'s'):'Open research library'}</strong><small>${found.length?esc(found.at(-1).title):'Search or add a briefing'}</small><i></i></button>`
+ return `<button class=radar data-click="27"><span class=label>PNT WEEKLY RADAR</span><strong>${found.length?found.length+' saved result'+(found.length===1?'':'s'):'Open research library'}</strong><small>${found.length?esc(found.at(-1).title):'Search or add a briefing'}</small><i></i></button>`
 }
 function render(){
  navLayout()
@@ -479,12 +476,12 @@ function render(){
  const rows=(page?pending(lists[page]):daily(day)).filter(t=>belongs(t,business))
  const done=rows.filter(t=>t.done).length,wk=monday(today)
  const heading=page?lists[page]:board?'On deck':day===today?'Today':date(day).toLocaleDateString('en-US',{weekday:'long'})
- const calendar=`<div class=week>${week(day).map((d,i)=>`<button class="${day===d?'on':''}" onclick="go(0,'${d}')">${days[i]}<b>${date(d).getDate()}</b></button>`).join('')}</div>`
- app.innerHTML=`<div class="hero line"><div><div class=label>${date(day).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase()}</div><h1>${heading}</h1></div>${page?'':`<input aria-label="Calendar" type=date value="${day}" onchange="if(this.value)go(0,this.value)">`}</div>
+ const calendar=`<div class=week>${week(day).map((d,i)=>`<button class="${day===d?'on':''}" data-click="28" data-date="${d}">${days[i]}<b>${date(d).getDate()}</b></button>`).join('')}</div>`
+ app.innerHTML=`<div class="hero line"><div><div class=label>${date(day).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase()}</div><h1>${heading}</h1></div>${page?'':`<input aria-label="Calendar" type=date value="${day}" data-change="29">`}</div>
  <div class="grid ${board&&!page?'boardMode':''}"><div class=workspace>
- ${page?'':`<div class=line><span>${done} of ${rows.length} complete</span><button id=mode onclick="board=!board;business=0;render()">${glyph(board?0:7)}${board?'Daily list':'Businesses'}</button></div><div class=progress><div style="width:${100*done/(rows.length||1)}%"></div></div>${calendar}`}
+ ${page?'':`<div class=line><span>${done} of ${rows.length} complete</span><button id=mode data-click="30">${glyph(board?0:7)}${board?'Daily list':'Businesses'}</button></div><div class=progress><div style="width:${100*done/(rows.length||1)}%"></div></div>${calendar}`}
  ${page===4?'':`<form id=capture><input required maxlength=160 placeholder="What needs doing?" aria-label="New task"><select aria-label="Destination">${['Day','Inbox','Later','Waiting'].map((v,i)=>`<option value="${v}" ${i===page?'selected':''}>${i?v:day===today?'Today':day.slice(5)}</option>`).join('')}</select><select aria-label="Area">${area.map((a,i)=>`<option value="${i}" ${i===5?'selected':''}>${a}</option>`).join('')}</select>${repeatPicker()}<button class=primary>+ Add</button><details class=planTime><summary>Time & duration</summary>${timeFields()}<small>For Day and Waiting tasks</small></details></form>`}
- ${page===4?`<section><h2>Weekly review</h2><small>Week of ${wk} · ${pending('Later').length} long-term tasks</small><textarea rows=5 placeholder="What worked? What needs to change?" oninput="data.notes['${wk}']=this.value;save()">${esc(data.notes[wk]||'')}</textarea></section>${Object.keys(data.notes).sort().reverse().filter(k=>k!==wk).map(k=>'<section>'+k+'<p>'+esc(data.notes[k])+'</p></section>').join('')}`:`${page?'':'<div id=agenda>'+calendarPanel()+'</div>'}<section class=tasks>${businessFilter()}${taskList(rows)}</section>${radarCard()}`}
+ ${page===4?`<section><h2>Weekly review</h2><small>Week of ${wk} · ${pending('Later').length} long-term tasks</small><textarea rows=5 placeholder="What worked? What needs to change?" data-input="31" data-date="${wk}">${esc(data.notes[wk]||'')}</textarea></section>${Object.keys(data.notes).sort().reverse().filter(k=>k!==wk).map(k=>'<section>'+k+'<p>'+esc(data.notes[k])+'</p></section>').join('')}`:`${page?'':'<div id=agenda>'+calendarPanel()+'</div>'}<section class=tasks>${businessFilter()}${taskList(rows)}</section>${radarCard()}`}
  ${briefing()}
  </div><aside>${chart()}<section><div class=line><h2>Business time</h2><small>This week</small></div><strong id=total></strong>${!page&&board?'':timers(0)+timers(1)}</section>${stats()}</aside></div>`
  tick()
@@ -529,9 +526,9 @@ function hi(v){return v.split(/(\s+)/).map(w=>query.trim().toLowerCase().split(/
 function filterOptions(k,v){return [...new Set(library.map(x=>x[k]))].map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'</option>').join('')}
 function research(){
  app.innerHTML=`<div class="hero"><div class=label>RESEARCH LIBRARY</div><h1>Research</h1><small>Search saved briefings, sources and notes.</small></div>
- <input id=find type=search placeholder="Search topics, findings, dates or sources…" aria-label="Search library" oninput="query=this.value;results()">
- <div id=filters><select aria-label="Research task" onchange="series=this.value;results()"><option value="">All tasks</option>${filterOptions('series',series)}</select><select aria-label="Evidence" onchange="kind=this.value;results()"><option value="">All evidence</option>${filterOptions('type',kind)}</select><button onclick="saved=!saved;this.classList.toggle('primary');results()" class="${saved?'primary':''}">★ Saved</button></div>
- <div class=grid><div id=results></div><div><section><div class=label>RECURRING TASK</div><h2>PNT Weekly Radar</h2><p>Monday & Thursday · 10 pm Eastern</p><small>Manual imports · No automatic sync</small><button onclick="series=radar;query=kind='';saved=false;research()">View radar items</button></section>
+ <input id=find type=search placeholder="Search topics, findings, dates or sources…" aria-label="Search library" data-input="38">
+ <div id=filters><select aria-label="Research task" data-change="39"><option value="">All tasks</option>${filterOptions('series',series)}</select><select aria-label="Evidence" data-change="40"><option value="">All evidence</option>${filterOptions('type',kind)}</select><button data-click="41" class="${saved?'primary':''}">★ Saved</button></div>
+ <div class=grid><div id=results></div><div><section><div class=label>RECURRING TASK</div><h2>PNT Weekly Radar</h2><p>Monday & Thursday · 10 pm Eastern</p><small>Manual imports · No automatic sync</small><button data-click="42">View radar items</button></section>
  <section><details><summary>Add a research result</summary><form id=entry><input required placeholder="Task or series" value="PNT Weekly Radar"><input required placeholder="Finding title"><input type=date required aria-label="Briefing date"><select><option>Primary source</option><option>Vendor claim</option><option>Reporting</option><option>Open question</option><option>Inference</option></select><textarea required placeholder="Paste finding or report"></textarea><input placeholder="Why it matters"><input placeholder="Figure, section or dataset"><input type=url pattern="https://.+" placeholder="https://source…"><button class=primary>Save result</button></form></details></section></div></div>`
  document.getElementById('find').value=query
  document.getElementById('entry').onsubmit=e=>{e.preventDefault();let [seriesName,title,date,type,body,why,where,url]=Array.from(e.target.elements,x=>x.value.trim());library.push({series:seriesName,title,date,type,body,why,where,url});query=kind=series='';saved=false;save();research()}
@@ -542,11 +539,12 @@ function results(){
  document.getElementById('results').innerHTML='<p aria-live=polite>'+matches.length+' results</p>'+matches.reverse().map(x=>{
  let i=library.indexOf(x)
  return `<section><small>${hi(x.series)} · ${x.date||'Undated'} · ${hi(x.type)}</small><h2>${hi(x.title)}</h2><p>${hi(x.body)}</p><details ${query.trim()?'open':''}><summary>Review notes & source</summary><p>${hi(x.why)}<br>${hi(x.where)}</p>${x.url?'<a target="_blank" rel="noopener noreferrer">Open source</a>':'No source attached'}</details>
- <button onclick="library[${i}].star=!library[${i}].star;save();results()">${x.star?'★ Saved':'☆ Save'}</button><button ${tasks.some(t=>t.ref===i)?'disabled':''} onclick="follow(${i})">${tasks.some(t=>t.ref===i)?'Added to Inbox':'＋ Follow up'}</button></section>`
+ <button data-click="43" data-num="${i}">${x.star?'★ Saved':'☆ Save'}</button><button ${tasks.some(t=>t.ref===i)?'disabled':''} data-click="44" data-num="${i}">${tasks.some(t=>t.ref===i)?'Added to Inbox':'＋ Follow up'}</button></section>`
  }).join('')
  matches.filter(x=>x.url).forEach((x,i)=>document.querySelectorAll('#results a')[i].href=x.url)
 }
 function follow(i){tasks.push({name:'Review · '+library[i].title,area:4,list:'Inbox',ref:i});change()}
+if(location.protocol==='http:'&&location.hostname==='bearing.simiele.net'){document.body.replaceChildren();throw Error('HTTPS required')}
 if(window.top!==window.self){document.body.replaceChildren();throw Error('Open Bearing directly')}
 const project={"url":"https://tsrgymgvpnbmtedmezkc.supabase.co","key":"sb_publishable_WNfYXU5wmUqncxOxLM2_8w_9e0368l2"}
 const storeId='bearing.local.v1'
@@ -584,7 +582,14 @@ async function post(path,body,token){
 }
 async function authenticate(credentials,type){
  const result=await post('/auth/v1/token?grant_type='+type,credentials)
- session={access:result.access_token,refresh:result.refresh_token,expires:Date.now()+result.expires_in*1000}
+ if(type==='password'){
+  const factor=verifiedFactor(result.user)
+  try{acceptSession(factor?await challengeFactor(factor.id,result.access_token):result)}
+  catch(error){await revoke(result.access_token);throw error}
+  loginEmail=credentials.email
+  $('mfa').hidden=false;$('mfa').disabled=!!factor
+  $('mfa').textContent=factor?'Authenticator enabled':'Set up authenticator'
+ }else acceptSession(result)
 }
 async function requestState(options){
  const write=options?.body&&JSON.parse(options.body)
@@ -615,17 +620,25 @@ async function login(event){
     if(!created.ok)throw Error()
    }
   }
-  await load()
+  lastInput=Date.now();await load()
   if(!loaded)throw Error()
   form.reset();$('gate').remove();$('shell').hidden=false
   $('lock').textContent=project?'Sign out':'Lock'
   if(!project)$('localBadge').textContent='Local vault · This browser only'
- }catch(e){$('loginError').textContent=e.message==='Passwords must match.'?e.message:project?'Check sign-in, project configuration and access.':'Could not open vault. Check password and browser storage.'}
+ }catch(e){if(project&&session){const failed=session.access;session=null;await revoke(failed)}
+ $('password').value=''
+ $('loginError').textContent=e.message==='Passwords must match.'?e.message:project?'Check sign-in, project configuration and access.':'Could not open vault. Check password and browser storage.'}
  finally{button.disabled=false}
 }
 async function signOut(){
  if((busy||dirty)&&!confirm('Leave with unsaved edits?'))return
- if(project)try{await fetch(project.url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:project.key,Authorization:'Bearer '+session.access}})}catch{}
+ leaving=true
+ document.body.hidden=true
+ document.querySelectorAll('dialog').forEach(d=>d.remove())
+ disconnectCalendar()
+ const token=session?.access
+ session=null;vaultKey=null
+ if(project&&!await revoke(token))alert('Signed out locally. Server revocation could not be confirmed.')
  location.reload()
 }
 async function importBackup(input){
@@ -633,16 +646,29 @@ async function importBackup(input){
  const file=input.files[0]
  if(!file)return
  if(busy||dirty||tasks.length||library.length||data.sessions.length||Object.keys(data.notes).length||data.habits.some(h=>Object.keys(h.log).length)||data.habits.length!==3)throw Error('Only a fresh planner can import an export.')
- const incoming=JSON.parse(await file.text())
+ if(file.size>8388660)throw Error('Backup exceeds 8 MiB.')
+ let incoming
+ if(file.name.endsWith('.bearing')){
+  const pass=await askSecure('Restore backup','Enter the backup passphrase.')
+  if(!pass)return
+  try{incoming=await openBackup(await file.arrayBuffer(),pass)}catch{throw Error('Wrong passphrase or damaged file.')}
+ }else incoming=JSON.parse(await file.text())
  if(!['tasks','library','sessions','habits'].every(k=>Array.isArray(incoming[k]))||!incoming.notes)throw Error('Invalid export.')
  // Only accept the structural fields rendered by Bearing, never markup in dates or identifiers.
+ if(incoming.tasks.some(t=>!t.list)||incoming.library.some(x=>typeof x.date!=='string'))throw Error('Invalid record in backup.')
  checkData(incoming)
  if(!confirm('Import '+incoming.tasks.length+' tasks and '+incoming.library.length+' research entries?'))return
  data=incoming;({tasks,library}=data);await save();render()
  }catch(e){alert(e.message)}finally{input.value=''}
 }
 function checkData(value){
- const dateOK=d=>!d||typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)
+ if(!value||!['tasks','library','habits','sessions'].every(k=>Array.isArray(value[k]))||
+  value.tasks.some(t=>!t||t.area<0||t.area>6||t.list!=null&&!['Day','Inbox','Later','Waiting'].includes(t.list)||t.repeat!=null&&(!Number.isInteger(t.repeat)||t.repeat<0||t.repeat>7)||['id','nextId'].some(k=>t[k]!=null&&typeof t[k]!=='string')||['first','modified'].some(k=>t[k]!=null&&typeof t[k]!=='boolean'))||
+  value.sessions.some(s=>s.end!=null&&!Number.isFinite(s.end))||
+  value.habits.some(h=>typeof h.log!=='object'||!h.log||Array.isArray(h.log)||Object.values(h.log).some(v=>typeof v!=='boolean'))||
+  value.library.some(x=>typeof x.url!=='string'||x.star!=null&&typeof x.star!=='boolean')||
+  Object.values(value.notes||{}).some(n=>typeof n!=='string'))throw Error('Invalid planner fields.')
+ const dateOK=d=>d==null||d===''||typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&key(date(d))===d
  if(!value.notes||typeof value.notes!=='object'||Array.isArray(value.notes)||!value.sessions.every(s=>[0,1].includes(s.i)&&Number.isFinite(s.start))||value.tasks.some(t=>typeof t.name!=='string'||t.time!=null&&!timeOK(t.time)||t.minutes!=null&&!lengths.includes(t.minutes)||![t.date,t.done,t.due,t.anchor].every(dateOK)||!Number.isInteger(t.area)||t.ref!=null&&(!Number.isInteger(t.ref)||!value.library[t.ref]))||
  value.library.some(x=>!dateOK(x.date)||x.url&&!/^https:\/\//i.test(x.url)||['title','series','body','type','where','why'].some(k=>typeof x[k]!=='string'))||
  value.habits.some(h=>typeof h.name!=='string'||!h.log)||Object.keys(value.notes).some(k=>!dateOK(k)))throw Error('Invalid planner data.')
@@ -659,10 +685,199 @@ if(!project){
  $('hint').textContent='Encrypted on this browser only. Save regular exports. Clearing browser data or losing your passphrase loses access.'
 }
 
+const backupHeader=enc.encode('BEARING1')
+function askSecure(title,description,{repeat=false,code=false,secret=''}={}){
+ return new Promise(resolve=>{
+  const modal=document.createElement('dialog')
+  modal.innerHTML='<form><h2></h2><p></p><code style="overflow-wrap:anywhere;user-select:all"></code><input type=password required><small role=alert></small><button class=primary>Continue</button><button type=button>Cancel</button></form>'
+  modal.querySelector('h2').textContent=title
+  modal.querySelector('p').textContent=description
+  modal.querySelector('code').textContent=secret
+  const field=modal.querySelector('input')
+  field.placeholder=code?'Six-digit code':'Backup passphrase'
+  field.autocomplete=code?'one-time-code':'new-password'
+  if(code){field.pattern='[0-9]{6}';field.inputMode='numeric'}
+  if(repeat)field.minLength=12
+  const again=field.cloneNode()
+  if(repeat){again.placeholder='Repeat passphrase';field.after(again)}
+  let value=null
+  modal.querySelector('form').onsubmit=e=>{
+   e.preventDefault()
+   if(repeat&&field.value!==again.value){modal.querySelector('small').textContent='Passphrases differ.';return}
+   value=field.value;modal.close()
+  }
+  modal.querySelector('[type=button]').onclick=()=>modal.close()
+  modal.onclose=()=>{modal.remove();resolve(value)}
+  document.body.append(modal);modal.showModal()
+ })
+}
+async function sealBackup(snapshot,password){
+ const s=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
+ const key=await derive(password.normalize('NFC'),s)
+ const body=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(snapshot)))
+ const out=new Uint8Array(36+body.byteLength);out.set(backupHeader);out.set(s,8);out.set(iv,24);out.set(new Uint8Array(body),36);return out
+}
+async function openBackup(buffer,password){
+ const bytes=new Uint8Array(buffer)
+ if(bytes.length<52||dec.decode(bytes.slice(0,8))!=='BEARING1')throw Error('Invalid encrypted backup.')
+ const key=await derive(password.normalize('NFC'),bytes.slice(8,24))
+ const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(24,36)},key,bytes.slice(36))
+ return JSON.parse(dec.decode(clear))
+}
+async function backup(){
+ if(!loaded)return
+ const pass=await askSecure('Encrypted backup','Choose at least 12 characters. Save this separate passphrase safely. It cannot be recovered.',{repeat:true})
+ if(!pass)return
+ try{
+  const payload=await sealBackup(data,pass)
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([payload],{type:'application/octet-stream'}))
+  a.download='Bearing-'+today+'.bearing';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }catch{alert('Backup encryption failed. No file saved.')}
+}
+const verifiedFactor=user=>user?.factors?.find(f=>f.factor_type==='totp'&&f.status==='verified')
+function acceptSession(result){
+ if(!result.access_token||!result.refresh_token||!result.expires_in)throw Error('Invalid session')
+ session={access:result.access_token,refresh:result.refresh_token,expires:Date.now()+result.expires_in*1000}
+}
+async function challengeFactor(id,token,secret=''){
+ if(!/^[a-f0-9-]{36}$/i.test(id))throw Error('Invalid factor')
+ const path='/auth/v1/factors/'+id
+ const code=await askSecure('Authenticator',secret?'Add this setup key to your authenticator, back it up securely and enter its current code. Install the updated iPhone build first.':'Enter the current code from your authenticator.',{code:true,secret})
+ if(!code)throw Error('Cancelled')
+ const challenge=await post(path+'/challenge',{},token)
+ return post(path+'/verify',{challenge_id:challenge.id,code},token)
+}
+async function enableFactor(){
+ if(window.google){alert('Reload and sign in before connecting Google to set up your authenticator.');return}
+ if(!confirm('Install the updated iPhone version first. Losing access to the authenticator requires administrator recovery. Continue?'))return
+ const button=$('mfa')
+ button.disabled=true
+ let factor
+ try{
+  factor=await post('/auth/v1/factors',{factor_type:'totp',issuer:'Bearing',friendly_name:'Bearing '+Date.now()},session.access)
+  const verified=await challengeFactor(factor.id,session.access,factor.totp.secret)
+  acceptSession(verified)
+  button.textContent='Authenticator enabled'
+  alert('Authenticator enabled. Sign in again on other devices.')
+ }catch{
+  if(factor?.id)try{
+   const r=await fetch(project.url+'/auth/v1/user',{headers:{apikey:project.key,Authorization:'Bearer '+session.access},cache:'no-store',redirect:'error'})
+   if(r.ok&&(await r.json()).factors?.some(f=>f.id===factor.id&&f.status==='unverified'))
+    await fetch(project.url+'/auth/v1/factors/'+factor.id,{method:'DELETE',headers:{apikey:project.key,Authorization:'Bearer '+session.access},redirect:'error'})
+  }catch{}
+  button.disabled=false;alert('Setup not confirmed. Sign in again to check your authenticator status.')
+ }
+}
+async function revoke(token){
+ if(!token)return true
+ try{
+  const r=await fetch(project.url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:project.key,Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})
+  return r.ok
+ }catch{return false}
+}
+let lastInput=Date.now(),leaving=false
+function idleCheck(){
+ if(!loaded||leaving||Date.now()-lastInput<900000)return false
+ if($('idleGate'))return true
+ if(dirty||busy||$('capture')?.elements[0]?.value||document.querySelector('dialog[open],details[open] #entry')){
+  if(!$('idleGate')){
+   const gate=document.createElement('dialog')
+   gate.id='idleGate'
+   gate.innerHTML='<form><h2>Bearing locked</h2><p>Sign in to return to unsaved work.</p><input type=password placeholder="Password" required><button>Unlock</button><button type=button>Sign out</button><small></small></form>'
+   const field=gate.querySelector('input')
+   gate.oncancel=e=>e.preventDefault()
+   gate.querySelector('[type=button]').onclick=()=>signOut()
+   gate.querySelector('form').onsubmit=async e=>{
+    e.preventDefault()
+    const value=field.value;field.value=''
+    try{
+     if(project){
+      const old=session.access
+      await authenticate({email:loginEmail,password:value},'password')
+      await post('/rest/v1/rpc/bearing_sync',{},session.access)
+      await revoke(old)
+     }else{
+      const stored=JSON.parse(localStorage.getItem(storeId))
+      const key=await derive(value,new Uint8Array(stored.salt))
+      await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(stored.iv)},key,Uint8Array.from(atob(stored.body),x=>x.charCodeAt(0)))
+     }
+     lastInput=Date.now();gate.close();gate.remove()
+    }catch{gate.querySelector('small').textContent='Could not unlock.'}
+   }
+   document.body.append(gate);gate.showModal()
+  }
+ }else signOut()
+ return true
+}
+let loginEmail=''
+for(const name of ['pointerdown','keydown','touchstart','wheel'])document.addEventListener(name,()=>{
+ if(!$('idleGate')&&!idleCheck())lastInput=Date.now()
+},true)
+document.addEventListener('visibilitychange',idleCheck)
+window.addEventListener('pageshow',idleCheck)
+setInterval(idleCheck,10000)
+
+const uiActions=[
+function(){location.reload()},
+function(){save()},
+function(){backup()},
+function(){location.reload()},
+function(){business=Number(this.dataset.num);render()},
+function(){setupCalendar()},
+function(){checkCalendar()},
+function(){disconnectCalendar()},
+function(){completeTask(Number(this.dataset.num))},
+function(){edit(Number(this.dataset.num))},
+function(){query=library[Number(this.dataset.num)].title;series=kind='';saved=false;go(5)},
+function(){edit(Number(this.dataset.num))},
+function(){pm=false;this.closest('section').outerHTML=briefing()},
+function(){pm=true;this.closest('section').outerHTML=briefing()},
+function(){habitEditor()},
+function(){habitEditor(Number(this.dataset.num))},
+function(){markHabit(Number(this.dataset.num),this.dataset.date)},
+function(){data.habits[Number(this.dataset.num)].archived=false;updateHabits()},
+function(){this.closest('dialog').close();go(Number(this.dataset.num))},
+function(){this.closest('dialog').close();switchView(true)},
+function(){this.closest('dialog').close()},
+function(){if(Number(this.dataset.num))go(Number(this.dataset.num));else switchView()},
+function(){switchView(true)},
+function(){switchView(true,Number(this.dataset.num))},
+function(){[()=>switchView(),mobileLists,quick,()=>go(5),()=>go(4)][Number(this.dataset.num)]()},
+function(){toggle(Number(this.dataset.num))},
+function(){quick();$('capture').elements[2].value=this.dataset.num},
+function(){series=radar;query=kind='';saved=false;go(5)},
+function(){go(0,this.dataset.date)},
+function(){if(this.value)go(0,this.value)},
+function(){board=!board;business=0;render()},
+function(){data.notes[this.dataset.date]=this.value;save()},
+function(){setLook(this.value);history.replaceState(null,'',location.pathname)},
+function(){backup()},
+function(){$('restore').click()},
+function(){importBackup(this)},
+function(){enableFactor()},
+function(){signOut()},
+function(){query=this.value;results()},
+function(){series=this.value;results()},
+function(){kind=this.value;results()},
+function(){saved=!saved;this.classList.toggle('primary');results()},
+function(){series=radar;query=kind='';saved=false;research()},
+function(){library[Number(this.dataset.num)].star=!library[Number(this.dataset.num)].star;save();results()},
+function(){follow(Number(this.dataset.num))}
+]
+for(const event of ['click','change','input']){
+ document.addEventListener(event,e=>{
+  const target=e.target.closest?.('[data-'+event+']')
+  if(!target||leaving)return
+  const action=uiActions[Number(target.dataset[event])]
+  if(typeof action==='function')action.call(target)
+ },true)
+}
+
 if(project && location.protocol==='https:'){
 // Supabase PKCE. A new tab can finish the request in the same browser profile.
 const recoveryKey='bearing.password.'+project.url
-const returnURL=location.origin+location.pathname
+const returnURL='https://bearing.simiele.net/'
 const errorBox=$('loginError')
 function cleanAddress(){ history.replaceState(null,'',location.pathname) }
 function base64url(buf){return bytes(new Uint8Array(buf)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')}
@@ -687,6 +902,10 @@ function returnToLogin(){
 }
 async function showPasswordForm(token){
  // The RPC only accepts the verified owner. Never accept an arbitrary account.
+ const response=await fetch(project.url+'/auth/v1/user',{headers:{apikey:project.key,Authorization:'Bearer '+token},redirect:'error',cache:'no-store'})
+ if(!response.ok)throw Error()
+ const factor=verifiedFactor(await response.json())
+ if(factor)token=(await challengeFactor(factor.id,token)).access_token
  await post('/rest/v1/rpc/bearing_sync',{},token)
  const form=$('signin')
  $('hint').textContent='Choose a new password for Bearing on the web and iPhone.'
@@ -713,6 +932,7 @@ async function showPasswordForm(token){
   try{
    const result=await fetch(project.url+'/auth/v1/user',{method:'PUT',headers:{apikey:project.key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({password:password.value}),cache:'no-store',redirect:'error'})
    if(!result.ok)throw Error()
+   await revoke(token)
    form.reset()
    form.innerHTML='<h1>Bearing</h1><p>Password saved. Sign in with your new password.</p><button class=primary type=button>Back to sign in</button>'
    form.querySelector('button').onclick=returnToLogin
@@ -735,8 +955,6 @@ async function finishLink(params,fragment){
    const result=await post('/auth/v1/token?grant_type=pkce',{auth_code:params.get('code'),code_verifier:pending.verifier})
    localStorage.removeItem(recoveryKey)
    await showPasswordForm(result.access_token)
-  }else if(['invite','recovery'].includes(fragment.get('type'))&&fragment.has('access_token')){
-   await showPasswordForm(fragment.get('access_token'))
   }else throw Error()
  }catch{
   button.disabled=false
