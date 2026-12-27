@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import EventKit
 import LocalAuthentication
 import UserNotifications
 
@@ -23,6 +24,29 @@ struct Item: Codable {
     var due, done, anchor, id, nextId: String?
     var modified, first: Bool?
     var `repeat`, ref: Int?
+    var time: String?
+    var minutes: Int?
+    var startTime:Date? {
+        guard let date, let time, ["Day","Waiting"].contains(list) else {return nil}
+        let parts=time.split(separator:":").compactMap{Int($0)}
+        guard parts.count==2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else {return nil}
+        let start=cal.date(bySettingHour:parts[0],minute:parts[1],second:0,of:parseDay(date))
+        guard let start, stamp(start)==date, cal.component(.hour,from:start)==parts[0] else {return nil}
+        return start
+    }
+    var length:Int {min(240,max(1,minutes ?? 30))}
+    var google:URL? {
+        guard let start=startTime else {return nil}
+        let formatter=DateFormatter()
+        formatter.locale=Locale(identifier:"en_US_POSIX")
+        formatter.timeZone=TimeZone(secondsFromGMT:0)
+        formatter.dateFormat="yyyyMMdd'T'HHmmss'Z'"
+        let interval=formatter.string(from:start)+"/"+formatter.string(from:start.addingTimeInterval(Double(length)*60))
+        var url=URLComponents(string:"https://calendar.google.com/calendar/render")!
+        url.queryItems=[URLQueryItem(name:"action",value:"TEMPLATE"),URLQueryItem(name:"text",value:name),URLQueryItem(name:"dates",value:interval)]
+        url.percentEncodedQuery=url.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        return url.url
+    }
     func successor() -> Item? {
         guard let frequency = self.repeat, (1...7).contains(frequency) else { return nil }
         let start = parseDay(date)
@@ -79,7 +103,30 @@ struct Credentials: Decodable { let access_token, refresh_token: String; let exp
 enum SyncIssue: Error { case invalid, stale }
 
 @MainActor final class Store: ObservableObject {
-    @Published var planner = Planner()
+    @Published var planner = Planner() { didSet { updateAlerts() } }
+    private var pending:Task<Void,Never>?
+    func updateAlerts() {
+        pending?.cancel()
+        let previous=pending
+        pending=Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else {return}
+            let center=UNUserNotificationCenter.current()
+            let ids=(0..<56).map{"scheduled.\($0)"}
+            center.removePendingNotificationRequests(withIdentifiers:ids)
+            guard UserDefaults.standard.bool(forKey:"taskAlerts") else {return}
+            let starts=planner.tasks.filter{$0.done==nil}.compactMap{$0.startTime}.filter{$0>Date()}.sorted()
+            for (i,start) in starts.prefix(ids.count).enumerated() {
+                if Task.isCancelled {return}
+                let content=UNMutableNotificationContent()
+                content.title="Bearing"; content.body="A scheduled task starts now."; content.sound = .default
+                let parts=cal.dateComponents([.year,.month,.day,.hour,.minute],from:start)
+                let trigger=UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
+                do {try await center.add(UNNotificationRequest(identifier:ids[i],content:content,trigger:trigger))}
+                catch {message="Task saved, but alerts could not be scheduled.";return}
+            }
+        }
+    }
     @Published var ready = false
     @Published var busy = false
     @Published var message = ""
@@ -271,6 +318,10 @@ struct Home: View {
             if list=="Today" {return t.done==stamp() || (t.done==nil && ["Day","Waiting"].contains(t.list) && (t.date ?? "")<=stamp())}
             if list=="Upcoming" {return t.done==nil && ["Day","Waiting"].contains(t.list) && (t.date ?? "")>stamp()}
             return t.list==list && t.done==nil
+        }.sorted {
+            let a=store.planner.tasks[$0], b=store.planner.tasks[$1]
+            let d=list=="Today" ? stamp() : ""
+            return (d.isEmpty ? (a.date ?? "") : d, a.date ?? "" < stamp() ? "~" : a.time ?? "~") < (d.isEmpty ? (b.date ?? "") : d, b.date ?? "" < stamp() ? "~" : b.time ?? "~")
         }
     }
     var body: some View {
@@ -290,6 +341,7 @@ struct Home: View {
                             Text("Unfinished work carries over tomorrow.").font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    if list=="Today" { DayEvents() }
                     if items.isEmpty { Text("All clear").foregroundStyle(.secondary) }
                     ForEach(["First up","Tasks","Completed"],id:\.self){ section in
                         let ids=items.filter{i in
@@ -306,10 +358,14 @@ struct Home: View {
                                             Image(systemName:task.done==nil ? "square":"checkmark.square.fill")
                                             VStack(alignment:.leading){
                                                 Text(task.name).foregroundStyle(.primary).strikethrough(task.done != nil)
+                                                if let start=task.startTime {
+                                                    Text(start.formatted(date:.omitted,time:.shortened)+" · \(task.length) min"+((task.date ?? "")<stamp() && task.done==nil ? " · Missed time":"")).font(.caption)
+                                                }
                                                 Text((areas.indices.contains(task.area) ? areas[task.area] : "Other")+" · "+(task.date ?? task.list)).foregroundStyle(.secondary).font(.caption)
                                             }
                                         }
                                     }.swipeActions {
+                                        if let url=task.google { Link("Google Calendar",destination:url) }
                                         Button("Edit") { editing=EditID(id:i) }.tint(.blue)
                                     }
                                 }
@@ -413,6 +469,9 @@ struct Capture: View {
     @State var first=false
     @State var list="Day"
     @State var date=Date()
+    @State var timed=false
+    @State var clock=Date()
+    @State var length=30
     let index:Int?
     init(index:Int?=nil,existing:Item?=nil){
         self.index=index
@@ -421,6 +480,9 @@ struct Capture: View {
             _area=State(initialValue:existing.area)
             _list=State(initialValue:existing.list)
             _date=State(initialValue:parseDay(existing.date))
+            _timed=State(initialValue:existing.time != nil)
+            _clock=State(initialValue:existing.startTime ?? Date())
+            _length=State(initialValue:existing.length)
             _frequency=State(initialValue:existing.repeat ?? 0)
             _first=State(initialValue:existing.first ?? false)
         }
@@ -432,6 +494,16 @@ struct Capture: View {
                 Picker("Area",selection:$area){ForEach(areas.indices,id:\.self){Text(areas[$0]).tag($0)}}
                 Picker("List",selection:$list){ForEach(["Day","Inbox","Waiting","Later"],id:\.self){Text($0)}}
                 DatePicker("Date",selection:$date,displayedComponents:.date)
+                if list=="Day" || list=="Waiting" {
+                    Toggle("Schedule a time",isOn:$timed)
+                    if timed {
+                        DatePicker("Start",selection:$clock,displayedComponents:.hourAndMinute)
+                        Picker("Duration",selection:$length){
+                            ForEach([15,30,45,60,90,120,180,240],id:\.self){Text("\($0) min").tag($0)}
+                        }
+                        Text("After saving, swipe left on the task to draft a Google Calendar event. Later edits won’t sync.").font(.footnote)
+                    }
+                }
                 Picker("Repeat",selection:$frequency){ForEach(periods.indices,id:\.self){Text(periods[$0]).tag($0)}}
                 Toggle("First up",isOn:$first)
                 Button("Save task"){
@@ -443,6 +515,10 @@ struct Capture: View {
                         item.name=title;item.area=area;item.list=list;item.date=stamp(date);item.modified=true
                     }
                     item.first=first;item.repeat=frequency
+                    let useTime=timed && (list=="Day" || list=="Waiting")
+                    item.time=useTime ? String(format:"%02d:%02d",cal.component(.hour,from:clock),cal.component(.minute,from:clock)) : nil
+                    item.minutes=useTime ? length : nil
+                    if useTime && item.startTime==nil {store.message="Choose a valid local time.";return}
                     if let index {p.tasks[index]=item} else {p.tasks.append(item)}
                     Task{if await store.commit(p){dismiss()}}
                 }.disabled(title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.busy)
@@ -463,6 +539,8 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
 }
 
 struct Reminders: View {
+    @EnvironmentObject var store:Store
+    @AppStorage("taskAlerts") private var taskAlerts=false
     @AppStorage("morning") private var morning = 480
     @AppStorage("evening") private var evening = 1200
     @State private var status = ""
@@ -530,6 +608,20 @@ struct Reminders: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Timed tasks") {
+                    Toggle("Notify at start",isOn:$taskAlerts)
+                        .onChange(of:taskAlerts) { _,enabled in
+                            Task {
+                                if enabled {
+                                    let allowed=try? await center.requestAuthorization(options:[.alert,.sound])
+                                    if allowed != true {taskAlerts=false}
+                                    await checkSchedule()
+                                }
+                                store.updateAlerts()
+                            }
+                        }
+                    Text("The next 56 starts are scheduled on this phone. Refresh after web edits.").font(.footnote)
+                }
                 Section("Daily reminders") {
                     DatePicker("Morning",selection:time($morning),displayedComponents:.hourAndMinute)
                     DatePicker("Evening",selection:time($evening),displayedComponents:.hourAndMinute)
@@ -592,5 +684,56 @@ struct NewFinding: View {
                 }.disabled(title.isEmpty || notes.isEmpty || (!link.isEmpty && !link.hasPrefix("https://")) || store.busy)
             }.navigationTitle("New finding").toolbar{Button("Cancel"){dismiss()}}
         }
+    }
+}
+
+struct DayEvents: View {
+    @State private var source=EKEventStore()
+    @AppStorage("agendaSource") private var selection=""
+    @State private var calendars:[EKCalendar]=[]
+    @State private var events:[EKEvent]=[]
+    @State private var note=""
+    @State private var choosing=false
+    private func reload() {
+        events=[]
+        guard EKEventStore.authorizationStatus(for:.event) == .fullAccess else {calendars=[];return}
+        calendars=source.calendars(for:.event)
+        guard let chosen=calendars.first(where:{$0.calendarIdentifier==selection}) else {return}
+        let start=cal.startOfDay(for:Date())
+        let query=source.predicateForEvents(withStart:start,end:cal.date(byAdding:.day,value:1,to:start)!,calendars:[chosen])
+        events=source.events(matching:query).sorted{$0.startDate < $1.startDate}
+    }
+    var body:some View {
+        Section("Calendar · Today") {
+            if selection.isEmpty && !choosing {
+                Button("Show a Google or Apple calendar") {
+                    Task {
+                        if (try? await source.requestFullAccessToEvents()) == true {
+                            note="";choosing=true;reload()
+                        } else {note="Allow Full Access in Settings → Privacy & Security → Calendars."}
+                    }
+                }
+                Text(note.isEmpty ? "Uses accounts in Apple Calendar. Apple requires full access to read events. Bearing only displays them on this phone." : note).font(.caption)
+            } else {
+                Picker("Calendar",selection:$selection){
+                    Text("Off").tag("")
+                    ForEach(calendars,id:\.calendarIdentifier){Text($0.source.title+" · "+$0.title).tag($0.calendarIdentifier)}
+                }
+                if !selection.isEmpty {
+                    if !calendars.contains(where:{$0.calendarIdentifier==selection}) {Text("Calendar unavailable. Check access in Settings.")}
+                    else if events.isEmpty {Text("No events today")}
+                    ForEach(events.indices,id:\.self){i in
+                        let event=events[i]
+                        VStack(alignment:.leading){
+                            Text(event.title ?? "Busy")
+                            Text(event.isAllDay ? "All day" : event.startDate.formatted(date:.omitted,time:.shortened)+" – "+event.endDate.formatted(date:.omitted,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Button("Hide calendar"){selection="";choosing=false;events=[]}
+            }
+        }.onAppear{if !selection.isEmpty {reload()}}
+        .onChange(of:selection){_,_ in reload()}
+        .onReceive(NotificationCenter.default.publisher(for:.EKEventStoreChanged)){_ in if !selection.isEmpty {reload()}}
     }
 }
